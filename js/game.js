@@ -1,6 +1,6 @@
 import { GAME_TITLE, GAME_TITLE_TH, SUBTITLE, STORAGE_KEY, PAL, TOPPINGS, TRAY_ORDER, RECIPES, CUSTOMERS, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
 import { clamp, lerp, TAU, easeOutBack, easeInOutCubic, rng, spring, makeCanvas, rgba } from "./util.js";
-import { renderPizza, drawFire, drawGlow, drawPeel, drawHeart, drawSparkle, drawRays, drawDuckSprite, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
+import { renderPizza, drawFire, drawGlow, drawPeel, drawPlate, drawHeart, drawSparkle, drawRays, drawDuckSprite, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
 import { IMG, preload, imgURL } from "./assets.js";
 import { Audio } from "./audio.js";
 
@@ -121,6 +121,18 @@ function newPizza(seed) {
   for (let i = 0; i < 7; i++) { const a = R() * TAU, q = 0.2 + R() * 0.5; P.gloss.push([Math.cos(a) * q, Math.sin(a) * q, 0.05 + R() * 0.07, 0.015 + R() * 0.02, R() * 3]); }
   for (let i = 0; i < 16; i++) { const a = R() * TAU, q = Math.sqrt(R()) * 0.72; P.blisters.push([Math.cos(a) * q, Math.sin(a) * q, 0.04 + R() * 0.05]); }
   for (let i = 0; i < 30; i++) P.char.push([R() * TAU, 0.9 + R() * 0.08, 0.012 + R() * 0.026]);
+  // v4: mozzarella stamp sites on a jittered hex lattice. A site melts into a painted patch once the player has
+  // sprinkled enough of the coverage cells around it (visual only; coverage/scoring still use cheeseGrid).
+  // A smooth noise field picks big vs small patches so the sauce peeks through between clumps.
+  P.csites = [];
+  const SP = 0.25, ph = R() * 6;
+  for (let row = -6; row <= 6; row++) for (let col = -6; col <= 6; col++) {
+    const u = (col + (row & 1) * 0.5) * SP + (R() - 0.5) * 0.07, v = row * SP * 0.866 + (R() - 0.5) * 0.07;
+    if (Math.hypot(u, v) > 0.95) { R(); R(); R(); continue; }
+    const nz = 0.5 + 0.26 * Math.sin(u * 8.3 + ph) * Math.sin(v * 7.6 + 0.7) + 0.18 * Math.sin(u * 4.1 - v * 5.3 + 2.1);
+    const big = nz + (R() - 0.5) * 0.25 >= 0.45;
+    P.csites.push({ u, v, rot: R() * TAU, s: big ? 0.92 + R() * 0.22 : 0.6 + R() * 0.14, i: Math.floor(R() * 6), on: false, born: 0 });
+  }
   return P;
 }
 function allocPizzaCanvas() {
@@ -181,7 +193,12 @@ function drawParts(c) {
       case "flour": c.fillStyle = `rgba(255,252,242,${0.75 * (1 - k)})`; circ(c, p.x, p.y, p.size * 6 * (1 + k * 1.6)); c.fill(); break;
       case "sparkle": drawSparkle(c, p.x, p.y, p.size * Math.sin(k * Math.PI) * 0.9, p.col === "#fff" ? "#FFF6C8" : p.col); break;
       case "heart": c.globalAlpha = 1 - k * k; drawHeart(c, p.x, p.y, p.size * (0.6 + 0.4 * Math.min(1, k * 5)), PAL.heart); break;
-      case "steam": c.fillStyle = `rgba(255,255,255,${0.32 * Math.sin(k * Math.PI)})`; circ(c, p.x, p.y, p.size * (8 + k * 14)); c.fill(); break;
+      case "steam": { // v4: soft swaying wisp (radial puff, taller than wide) instead of a hard white disc
+        const r = p.size * (8 + k * 16), x = p.x + Math.sin(p.life * 3.2 + p.max * 9) * 7 * k;
+        const gr = c.createRadialGradient(x, p.y, 0, x, p.y, r);
+        gr.addColorStop(0, `rgba(255,250,240,${0.3 * Math.sin(k * Math.PI)})`); gr.addColorStop(1, "rgba(255,250,240,0)");
+        c.fillStyle = gr; ell(c, x, p.y, r * 0.8, r * 1.25); c.fill(); break;
+      }
       case "smoke": c.fillStyle = `rgba(110,100,95,${0.45 * Math.sin(k * Math.PI)})`; circ(c, p.x, p.y, p.size * (9 + k * 18)); c.fill(); break;
       case "crumb": c.globalAlpha = 1 - k; c.fillStyle = p.col; c.translate(p.x, p.y); c.rotate(p.rot); rr(c, -p.size * 3, -p.size * 1.2, p.size * 6, p.size * 2.4, p.size); c.fill(); break;
       case "drop": c.globalAlpha = 1 - k; c.fillStyle = p.col; circ(c, p.x, p.y, p.size * 3.5); c.fill(); break;
@@ -663,6 +680,7 @@ SCENES.cheese = {
         audio.sprinkle();
       }
     }
+    if (P.lastBorn && G.t - P.lastBorn < 0.32) P.dirty = true; // patch fade-in
     let landed = false;
     for (let i = P.falling.length - 1; i >= 0; i--) {
       const f = P.falling[i]; f.t += dt;
@@ -675,34 +693,31 @@ SCENES.cheese = {
     if (r > P.dough * 0.93) { if (Math.random() < 0.3) emit("crumb", L.px + f.u * L.R, L.py + f.v * L.R, { vx: f.u * 30, vy: f.v * 30 + 10, max: 0.6, col: "#F6DC93", size: 1, rot: f.rot, drag: 3 }); return; }
     const g = P.cheeseCv.getContext("2d");
     const x = u2p(f.u), y = u2p(f.v), k = 512 / PSPAN;
-    // one melty patch per grid cell (sauce keeps peeking between patches), then at most 2 shreds on top
+    // v4: raw shred where it landed (melts away after the cheese step); the painted patches come from csites
     const cs = PSPAN / PN, ci = Math.min(PN * PN - 1, Math.floor((f.v + 1.3) / cs) * PN + Math.floor((f.u + 1.3) / cs));
     const n = P.cheeseCnt[ci]++;
-    g.save();
-    g.beginPath(); g.arc(256, 256, (P.dough * 0.85 / PSPAN) * 512, 0, TAU); g.clip(); // stay inside the crust
-    // Fix v3: creamy melty clumps. A smooth noise field decides clump size so cheese gathers in soft
-    // patches and the sauce shows between them (visual only; the coverage grid below is unchanged).
-    const nz = 0.5 + 0.26 * Math.sin(f.u * 8.3 + 1.3) * Math.sin(f.v * 7.6 + 0.7) + 0.18 * Math.sin(f.u * 4.1 - f.v * 5.3 + 2.1) + 0.08 * Math.sin(f.u * 19 + f.v * 13);
-    if (n === 0 && nz >= 0.46) {
-      // big soft puddles that merge with their neighbours into melty clumps
-      const sz = lerp(0.75, 1.1, clamp((nz - 0.46) / 0.4));
-      for (let i = 0; i < 3; i++) {
-        const a = f.rot + i * 2.1, q = i ? 0.03 * k * sz : 0, px = x + Math.cos(a) * q, py = y + Math.sin(a) * q, rr0 = (i ? 0.05 : 0.066) * k * sz;
-        const gr = g.createRadialGradient(px, py, 0, px, py, rr0);
-        // flat cream with a soft alpha edge: overlapping puddles fuse into one smooth patch (edge shading is added in renderPizza)
-        gr.addColorStop(0, "rgba(252,242,212,.97)"); gr.addColorStop(0.72, "rgba(252,242,212,.95)"); gr.addColorStop(1, "rgba(252,242,212,0)");
-        g.fillStyle = gr; g.beginPath(); g.arc(px, py, rr0, 0, TAU); g.fill();
-      }
-    } else if (n === 1 && nz >= 0.5 && Math.random() < 0.2) { // occasional melty strand
+    if (n < 2) {
+      g.save();
+      g.beginPath(); g.arc(256, 256, (P.dough * 0.85 / PSPAN) * 512, 0, TAU); g.clip(); // stay inside the crust
       g.translate(x, y); g.rotate(f.rot);
-      const len = f.len * k * 0.55, w = 0.026 * k;
-      g.fillStyle = "#FBEBC6"; g.strokeStyle = "rgba(200,158,92,.32)"; g.lineWidth = 1;
+      const len = f.len * k * 0.5, w = 0.022 * k;
+      g.fillStyle = "#FBEBC2"; g.strokeStyle = "rgba(196,150,80,.45)"; g.lineWidth = 1;
       rr(g, -len / 2, -w / 2, len, w, w / 2); g.fill(); g.stroke();
       g.fillStyle = "rgba(255,255,246,.6)"; rr(g, -len / 2 + 2, -w / 2 + 1, len * 0.5, w * 0.3, w * 0.15); g.fill();
+      g.restore();
     }
-    g.restore();
     markGrid(P.cheeseGrid, f.u, f.v, 0.075);
     P.cheeseAmt++; P.dirty = true;
+    for (const st of P.csites) {
+      if (st.on || Math.abs(st.u - f.u) > 0.2 || Math.abs(st.v - f.v) > 0.2) continue;
+      let hit = 0, tot = 0;
+      for (let dv = -2; dv <= 2; dv++) for (let du = -2; du <= 2; du++) {
+        const i = Math.floor((st.u + 1.3) / cs) + du, j = Math.floor((st.v + 1.3) / cs) + dv;
+        if (i < 0 || j < 0 || i >= PN || j >= PN || du * du + dv * dv > 5) continue;
+        tot++; if (P.cheeseGrid[j * PN + i]) hit++;
+      }
+      if (hit >= tot * 0.5) { st.on = true; st.born = G.t; P.lastBorn = G.t; }
+    }
     if (Math.random() < 0.08) emit("crumb", L.px + f.u * L.R, L.py + f.v * L.R, { vx: (Math.random() - 0.5) * 60, vy: -40, g: 200, max: 0.4, col: "#F6DC93", size: 0.7, rot: f.rot, vr: 6 });
   },
   draw(c) {
@@ -736,7 +751,7 @@ function drawCheeseBlock(c, x, y, a) {
 
 // TOPPINGS ────────
 SCENES.toppings = {
-  enter() { setInstr("toppings"); G.pizza.stage = "toppings"; G.held = null; orderChips(); this.prog(); },
+  enter() { setInstr("toppings"); G.pizza.stage = "toppings"; G.pizza.shredA = 1; G.held = null; orderChips(); this.prog(); },
   prog() {
     const rec = RECIPES[G.cust.def.recipe].need, cnt = toppingCounts();
     let m = 0, tot = 0, extra = 0, wrong = 0;
@@ -759,6 +774,7 @@ SCENES.toppings = {
   update(dt) {
     const P = G.pizza;
     [P.squash, P.sqv] = spring(P.squash, P.sqv, 0, 300, 10, dt);
+    if (P.shredA > 0) { P.shredA = Math.max(0, P.shredA - dt * 1.6); P.dirty = true; } // v4: raw shreds melt into the patches
     let anim = false;
     for (const p of P.toppings) {
       if (p.s !== 1) {
@@ -869,7 +885,7 @@ function freeSpot() {
 // OVEN ────────────
 SCENES.oven = {
   enter() {
-    setInstr("oven"); G.pizza.stage = "oven"; G.pizza.dirty = true;
+    setInstr("oven"); G.pizza.stage = "oven"; G.pizza.shredA = 0; G.pizza.dirty = true;
     G.ov = { phase: "load", y: G.L.peelY, vy: 0, k: 0, outT: 0, zone: "" };
     G.chef = makeDuck(CHEF, 338, G.H + 40, 0.95);
     show("#btn-pull", false);
@@ -901,6 +917,8 @@ SCENES.oven = {
     } else if (ov.phase === "out") {
       ov.outT += dt;
       ov.y = lerp(mouthY, L.peelY, easeOutBack(clamp(ov.outT / 0.55)));
+      // v4 quick win: hot pizza keeps steaming on the peel
+      if (ov.outT > 0.35 && Math.random() < dt * 16) emit("steam", L.px + (Math.random() - 0.5) * L.R * 1.1, ov.y - 6 + (Math.random() - 0.5) * L.R * 0.4, { vy: -34 - Math.random() * 20, vx: (Math.random() - 0.5) * 12, max: 1.1 + Math.random() * 0.6, size: 0.8 + Math.random() * 0.5 });
       if (ov.outT > 1.5 && !ov.done) { ov.done = true; nextStep(); }
     }
   },
@@ -923,7 +941,7 @@ SCENES.oven = {
   draw(c) {
     const L = G.L, ov = G.ov, P = G.pizza, O = L.ovenC;
     const mouthY = L.mouthY;
-    const fireK = ov.phase === "bake" ? 1.2 : 0.75;
+    const fireK = ov.phase === "bake" ? 1.1 : 0.8;
     drawFire(c, O.x, O.fireY, O.r * 0.42, O.r * 0.7, G.t, fireK);
     pizzaRender();
     const inside = ov.phase === "bake" || ov.phase === "slide" || (ov.phase === "out" && ov.outT < 0.3);
@@ -934,16 +952,16 @@ SCENES.oven = {
       // clip to mouth opening while inside
       const mr = O.r * 0.97;
       if (ov.phase === "bake") { c.beginPath(); c.moveTo(O.x - mr, L.ovenBase); c.lineTo(O.x - mr, O.archY); c.arc(O.x, O.archY, mr, Math.PI, 0); c.lineTo(O.x + mr, L.ovenBase); c.closePath(); c.clip(); }
-      if (ov.phase !== "bake") drawPeel(c, L.px, ov.y, L.R * sc, 0.55);
+      if (ov.phase !== "bake") drawPeel(c, L.px, ov.y, L.R * sc * clamp(P.dough, 0.75, 1.1), 0.55);
       drawPizzaAt(c, L.px, ov.y, sc, 0.55);
       // fire glow on pizza
       c.globalCompositeOperation = "lighter";
       const gl = c.createRadialGradient(O.x, O.fireY, 10, O.x, O.fireY, O.r * 1.1);
-      gl.addColorStop(0, `rgba(240,150,80,${0.22 + Math.sin(G.t * 13) * 0.04})`); gl.addColorStop(1, "rgba(240,150,80,0)");
+      gl.addColorStop(0, `rgba(232,140,76,${0.13 + Math.sin(G.t * 7.3) * 0.02 + Math.sin(G.t * 12.1) * 0.015})`); gl.addColorStop(1, "rgba(232,140,76,0)");
       c.fillStyle = gl; c.fillRect(O.x - O.r * 1.2, O.archY - O.r, O.r * 2.4, L.ovenBase - O.archY + O.r + 20);
       c.restore();
     } else {
-      drawPeel(c, L.px, ov.y, L.R * sc, 0.55);
+      drawPeel(c, L.px, ov.y, L.R * sc * clamp(P.dough, 0.75, 1.1), 0.55);
       drawPizzaAt(c, L.px, ov.y, sc, 0.55);
       if (ov.phase === "load" && !G.ptr) { // swipe-up hint
         const t = (G.t % 1.2) / 1.2;
@@ -1223,15 +1241,12 @@ SCENES.result = {
     const glow = c.createRadialGradient(L.px, L.resY, 10, L.px, L.resY, L.resR * 2.2);
     glow.addColorStop(0, "rgba(250,238,198,.7)"); glow.addColorStop(1, "rgba(250,238,198,0)");
     c.fillStyle = glow; circ(c, L.px, L.resY, L.resR * 2.2); c.fill();
-    drawRays(c, L.px, L.resY, L.resR * 1.15, L.resR * 1.15 + 60 * pop, G.t, 16, "rgba(244,209,118,.85)");
-    // plate
-    c.save(); c.translate(L.px, L.resY + 8); c.scale(pop, pop);
-    c.fillStyle = "rgba(90,40,20,.25)"; ell(c, 0, L.resR * 0.12, L.resR * 1.12, L.resR * 1.05); c.fill();
-    c.fillStyle = "#FFF8EC"; c.strokeStyle = PAL.outline; c.lineWidth = 3; circ(c, 0, 0, L.resR * 1.08); c.fill(); c.stroke();
-    c.strokeStyle = "rgba(107,62,42,.2)"; circ(c, 0, 0, L.resR * 0.98); c.stroke();
-    c.restore();
+    // v4: painted floral plate; the pizza is scaled to sit inside the rim (rim + flowers stay visible)
+    const pk = 0.9, pd = Math.max(1, G.pizza.dough), pr = L.resR * pk * pd * 1.25;
+    drawRays(c, L.px, L.resY, pr * 1.04, pr * 1.04 + 56 * pop, G.t, 16, "rgba(244,209,118,.55)");
     c.save(); c.translate(L.px, L.resY); c.scale(pop, pop); c.translate(-L.px, -L.resY);
-    drawSliced(c, L.px, L.resY, L.resR / L.R, 1);
+    drawPlate(c, L.px, L.resY + 4, pr, 1);
+    drawSliced(c, L.px, L.resY, (L.resR * pk) / L.R, 1);
     c.restore();
   },
 };
@@ -1280,10 +1295,8 @@ function render() {
     if (sc === "serve") {
       const L = G.L, k = 0.62, x = SERVE_PLATE_X, y = L.counterY - 6;
       pizzaRender();
-      ctx.save();
-      ctx.fillStyle = "rgba(90,40,20,.25)"; ell(ctx, x, y + 10, L.R * 0.95 * k / 0.78, L.R * 0.3 * k / 0.78); ctx.fill();
-      ctx.fillStyle = "#DDB689"; ctx.strokeStyle = "rgba(107,62,42,.75)"; ctx.lineWidth = 3; ell(ctx, x, y + 4, L.R * 0.92 * k / 0.78, L.R * 0.92 * 0.42 * k / 0.78); ctx.fill(); ctx.stroke();
-      ctx.restore();
+      // v4: painted plate under the served pizza (pizza ≈ 80% of the plate radius so the floral rim shows)
+      drawPlate(ctx, x, y + 3, L.R * k * Math.max(1, G.pizza.dough) * 1.16, 0.42);
       drawSliced(ctx, x, y, k, 0.42);
     }
     S.draw(ctx);

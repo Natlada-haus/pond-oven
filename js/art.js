@@ -2,7 +2,7 @@
 // hand-drawn sprite images (see assets.js). Colours follow the −15%-orange palette.
 import { PAL } from "./config.js";
 import { TAU, clamp, mix, rng, makeCanvas } from "./util.js";
-import { IMG, TOP } from "./assets.js";
+import { IMG, TOP, CHEESE } from "./assets.js";
 
 const OUT = PAL.outline;
 const OUT_SOFT = "rgba(107,62,42,.62)";
@@ -83,26 +83,31 @@ export function drawToppingSprite(c, type, x, y, r, rot = 0, shadow = true) {
   c.restore();
 }
 
-/** Animated fire + glow painted over the oven mouth of the background art. */
+/** Animated fire + glow over the oven mouth of the background art.
+ *  v4: toned down to sit inside the painted flame — low alpha, warm amber (no pale-yellow core), soft rounded
+ *  tongues with a gentle multi-frequency flicker; k > 1 while baking only lifts it slightly. */
 export function drawFire(c, x, y, w, h, t, k = 1) {
   c.save();
   c.globalCompositeOperation = "lighter";
-  const gl = c.createRadialGradient(x, y - h * 0.35, 2, x, y - h * 0.35, w * 1.5);
-  const fl = 0.85 + Math.sin(t * 11) * 0.06 + Math.sin(t * 17.3) * 0.05;
-  gl.addColorStop(0, `rgba(241,169,84,${0.42 * k * fl})`); gl.addColorStop(0.55, `rgba(228,125,72,${0.16 * k * fl})`); gl.addColorStop(1, "rgba(228,113,72,0)");
-  c.fillStyle = gl; circ(c, x, y - h * 0.35, w * 1.5); c.fill();
-  // translucent flame tongues (the painted fire shows through)
-  const layers = [["rgba(228,113,72,", 1, 0.32], ["rgba(241,163,85,", 0.74, 0.34], ["rgba(246,222,147,", 0.44, 0.4]];
+  const fl = 0.9 + Math.sin(t * 7.3) * 0.05 + Math.sin(t * 12.1 + 1.3) * 0.03 + Math.sin(t * 19.7) * 0.02;
+  const ka = Math.min(1.15, k);
+  const gy = y - h * 0.3;
+  const gl = c.createRadialGradient(x, gy, 2, x, gy, w * 1.4);
+  gl.addColorStop(0, `rgba(232,138,70,${0.2 * ka * fl})`); gl.addColorStop(0.6, `rgba(214,104,58,${0.07 * ka * fl})`); gl.addColorStop(1, "rgba(214,104,58,0)");
+  c.fillStyle = gl; circ(c, x, gy, w * 1.4); c.fill();
+  // translucent rounded tongues: the painted fire carries the detail, these only add motion
+  const layers = [["rgba(214,98,56,", 1, 0.13], ["rgba(232,140,74,", 0.72, 0.12], ["rgba(240,178,108,", 0.45, 0.11]];
+  const kh = 0.75 + 0.25 * Math.min(1.2, k);
   layers.forEach(([col, s, a], li) => {
-    c.fillStyle = col + a * Math.min(1, k) + ")";
+    c.fillStyle = col + (a * ka * fl).toFixed(3) + ")";
     for (let i = -2; i <= 2; i++) {
-      const fx = x + i * w * 0.2 * s;
-      const fh = h * s * (0.62 + 0.3 * Math.sin(t * (7 + i) + i * 2 + li) + (i === 0 ? 0.25 : 0)) * (1 - Math.abs(i) * 0.15) * k;
-      const fw = w * 0.2 * s + 2;
-      const sway = Math.sin(t * 5 + i) * fw * 0.4;
+      const fx = x + i * w * 0.21 * s;
+      const fh = h * s * kh * (0.55 + 0.14 * Math.sin(t * (4.2 + i * 0.7) + i * 2 + li) + 0.06 * Math.sin(t * 9.1 + i)) * (1 - Math.abs(i) * 0.14);
+      const fw = w * 0.24 * s + 2;
+      const sway = Math.sin(t * 3.1 + i + li) * fw * 0.3;
       c.beginPath(); c.moveTo(fx - fw, y);
-      c.quadraticCurveTo(fx - fw * 1.1, y - fh * 0.5, fx + sway, y - fh);
-      c.quadraticCurveTo(fx + fw * 1.1, y - fh * 0.5, fx + fw, y); c.closePath(); c.fill();
+      c.bezierCurveTo(fx - fw * 1.1, y - fh * 0.55, fx + sway - fw * 0.35, y - fh * 0.95, fx + sway, y - fh);
+      c.bezierCurveTo(fx + sway + fw * 0.35, y - fh * 0.95, fx + fw * 1.1, y - fh * 0.55, fx + fw, y); c.closePath(); c.fill();
     }
   });
   c.restore();
@@ -153,16 +158,6 @@ function sauceTex() {
     g.fillStyle = R() < 0.7 ? "rgba(96,20,10,.6)" : "rgba(250,170,110,.6)"; circ(g, x, y, 0.8 + R() * 1.6); g.fill();
   }
   return (_sauceTex = c);
-}
-// creamy mottling for the cheese patches: soft light pools + warm golden melt tones, built once
-let _cheeseTex = null;
-function cheeseTex() {
-  if (_cheeseTex) return _cheeseTex;
-  const c = makeCanvas(512, 512), g = c.getContext("2d"), R = rng(31);
-  const blob = (x, y, r, col) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, col.replace(/[\d.]+\)$/, "0)")); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
-  for (let i = 0; i < 70; i++) blob(R() * 512, R() * 512, 12 + R() * 26, "rgba(226,178,104,.42)");
-  for (let i = 0; i < 90; i++) blob(R() * 512, R() * 512, 6 + R() * 16, "rgba(255,252,240,.7)");
-  return (_cheeseTex = c);
 }
 function rimSpots(P) {
   if (P._rim) return P._rim;
@@ -271,41 +266,29 @@ export function renderPizza(cv, P, t) {
     if (!raw) { shape(0.845); g.clip(); }
     g.drawImage(tc, -S / 2, -S / 2); g.restore();
   }
-  // cheese (melts with bake)
-  if (P.cheeseCv && P.cheeseAmt > 0) {
+  // cheese — v4: painted mozzarella patches stamped at the activated csites (random rotation/scale), clipped to
+  // the bed. Pre-tinted variants crossfade raw → gold (golden spots at perfect) → burnt; nothing uses ctx.filter.
+  if (P.cheeseAmt > 0 && P.csites && CHEESE.length) {
     g.save(); if (!raw) { shape(0.845); g.clip(); }
-    // golden edge + soft cast shadow under the melty patches (pre-tinted offset copies; no ctx.filter)
-    const tc = tmpCanvas(S), tg = tc.getContext("2d");
-    tg.drawImage(P.cheeseCv, 0, 0, S, S);
-    tg.globalCompositeOperation = "source-in"; tg.fillStyle = "rgb(226,176,96)"; tg.fillRect(0, 0, S, S);
-    g.globalAlpha = 0.9; g.drawImage(tc, -S / 2 + U * 0.005, -S / 2 + U * 0.009, S, S); // warm golden melt edge
-    tg.fillStyle = "rgb(110,30,12)"; tg.fillRect(0, 0, S, S);
-    g.globalAlpha = 0.36; g.drawImage(tc, -S / 2 + U * 0.014, -S / 2 + U * 0.024, S, S); // soft cast shadow
-    g.globalAlpha = 1;
-    // shaded cheese: patches + warm tint + mottling, composited only inside the cheese
-    tg.globalCompositeOperation = "source-over"; tg.clearRect(0, 0, S, S);
-    tg.drawImage(P.cheeseCv, 0, 0, S, S);
-    tg.globalCompositeOperation = "source-atop";
-    tg.fillStyle = "rgba(240,206,146,.16)"; tg.fillRect(0, 0, S, S);
-    tg.drawImage(cheeseTex(), 0, 0, S, S);
-    const m = clamp((b - 0.25) / 0.6);
-    if (m > 0) {
-      g.globalAlpha = 0.5 * m;
-      const o = U * 0.02;
-      [[o, 0], [-o, 0], [0, o], [0, -o]].forEach(([ox, oy]) => g.drawImage(P.cheeseCv, -S / 2 + ox, -S / 2 + oy, S, S));
-      g.globalAlpha = 1;
-    }
-    g.drawImage(tc, -S / 2, -S / 2, S, S);
-    if (b > 0.7) {
-      const a = clamp((b - 0.7) / 0.5);
-      P.blisters.forEach(([x, y, s]) => {
-        const bg = g.createRadialGradient(x * U, y * U, 0, x * U, y * U, s * U);
-        bg.addColorStop(0, `rgba(186,124,58,${0.7 * a})`); bg.addColorStop(1, "rgba(208,152,80,0)");
-        g.fillStyle = bg; circ(g, x * U, y * U, s * U); g.fill();
-      });
-    }
+    const gold = clamp((b - 0.15) / 0.75), burnt = clamp((b - 1.05) / 0.45), grow = 1 + 0.08 * clamp(b / 0.9);
+    const on = P.csites.filter((st) => st.on);
+    const stamp = (st, img, a, ox = 0, oy = 0) => {
+      const C = CHEESE[st.i % CHEESE.length], px = 0.4 * st.s * grow * U, k = px / C.core;
+      g.save(); g.globalAlpha = a; g.translate(st.u * U + ox, st.v * U + oy); g.rotate(st.rot);
+      g.drawImage(img(C), (-C.w * k) / 2, (-C.h * k) / 2, C.w * k, C.h * k); g.restore();
+    };
+    const fade = (st) => clamp((t - st.born) / 0.28);
+    on.forEach((st) => stamp(st, (C) => C.sh, 0.32 * fade(st), U * 0.012, U * 0.02)); // soft cast shadow on the sauce
+    on.forEach((st) => {
+      const a = fade(st);
+      stamp(st, (C) => C.raw, a);
+      if (gold > 0) stamp(st, (C) => C.gold, a * gold);
+      if (burnt > 0) stamp(st, (C) => C.burnt, a * burnt);
+    });
+    const sa = P.stage === "cheese" ? 1 : P.shredA || 0; // raw shreds while sprinkling, melting away afterwards
+    if (sa > 0) { g.globalAlpha = sa; g.drawImage(P.cheeseCv, -S / 2, -S / 2, S, S); g.globalAlpha = 1; }
+    g.restore();
   }
-  if (P.cheeseCv && P.cheeseAmt > 0) g.restore();
   // gentle inner shadow where the bed meets the rim
   if (!raw) {
     gr = g.createRadialGradient(0, 0, d * 0.845 * 0.8, 0, 0, d * 0.845 * 1.01);
@@ -346,13 +329,23 @@ export function renderPizza(cv, P, t) {
   shape(0.995); g.stroke(); g.restore();
 }
 
+/** v4: painted wooden peel (peel.webp). (x, y) = centre of the round paddle, r = pizza-scale radius
+ *  (the paddle is r·1.12, like the old code peel), sy = vertical perspective squash. Handle points down. */
 export function drawPeel(c, x, y, r, sy = 1) {
+  const im = IMG.peel;
+  // measured on the 514×900 art: paddle centre (257, 258), paddle radius ≈ 257 px
+  const k = (r * 1.12) / 257;
   c.save(); c.translate(x, y); c.scale(1, sy);
-  c.fillStyle = "#D1A474"; c.strokeStyle = OUT_SOFT; c.lineWidth = 3;
-  rr(c, -r * 0.13, r * 0.9, r * 0.26, r * 1.4, r * 0.1); c.fill(); c.stroke();
-  const g = c.createRadialGradient(-r * 0.3, -r * 0.3, 4, 0, 0, r * 1.15);
-  g.addColorStop(0, "#EBCA99"); g.addColorStop(1, "#C08E5D");
-  c.fillStyle = g; circ(c, 0, 0, r * 1.12); c.fill(); c.stroke();
+  c.fillStyle = "rgba(70,32,14,.22)"; ell(c, r * 0.04, r * 0.1, r * 1.16, r * 1.16); c.fill(); // contact shadow
+  c.drawImage(im, -257 * k, -258 * k, im.width * k, im.height * k);
+  c.restore();
+}
+/** v4: painted cream plate (plate.webp), centred at (x, y) with outer radius pr, vertical squash sy. */
+export function drawPlate(c, x, y, pr, sy = 1, shadow = true) {
+  const im = IMG.plate, k = (pr * 2) / Math.max(im.width, im.height);
+  c.save(); c.translate(x, y); c.scale(1, sy);
+  if (shadow) { c.fillStyle = "rgba(90,40,20,.22)"; ell(c, pr * 0.03, pr * 0.07, pr * 1.02, pr * 1.0); c.fill(); }
+  c.drawImage(im, (-im.width * k) / 2, (-im.height * k) / 2, im.width * k, im.height * k);
   c.restore();
 }
 
@@ -371,14 +364,17 @@ export function drawSparkle(c, x, y, s, col = "#FBF3D2") {
   c.beginPath(); c.moveTo(0, -10); c.quadraticCurveTo(1.5, -1.5, 10, 0); c.quadraticCurveTo(1.5, 1.5, 0, 10); c.quadraticCurveTo(-1.5, 1.5, -10, 0); c.quadraticCurveTo(-1.5, -1.5, 0, -10); c.fill();
   c.restore();
 }
+/** v4: soft painted light rays — tapered wedges in translucent warm gold instead of hard sticks. */
 export function drawRays(c, x, y, r0, r1, t, n = 14, col = "rgba(244,222,150,.75)") {
   c.save(); c.translate(x, y); c.rotate(t * 0.15);
-  c.strokeStyle = col; c.lineCap = "round";
+  c.fillStyle = col;
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    const L = (i % 2 ? 0.8 : 1) * (r1 - r0);
-    c.lineWidth = i % 2 ? 6 : 9;
-    c.beginPath(); c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); c.lineTo(Math.cos(a) * (r0 + L), Math.sin(a) * (r0 + L)); c.stroke();
+    const a = (i / n) * TAU, L = (i % 2 ? 0.78 : 1) * (r1 - r0), hw = (i % 2 ? 0.035 : 0.05);
+    c.beginPath();
+    c.moveTo(Math.cos(a - hw) * r0, Math.sin(a - hw) * r0);
+    c.lineTo(Math.cos(a) * (r0 + L), Math.sin(a) * (r0 + L));
+    c.lineTo(Math.cos(a + hw) * r0, Math.sin(a + hw) * r0);
+    c.closePath(); c.fill();
   }
   c.restore();
 }
