@@ -1,6 +1,8 @@
 # Pond Oven — prototype
 
-> ⚠️ Prototype · ชื่อเกม Pond Oven · ภาพทั้งหมดวาดด้วยโค้ด (all art drawn in code, no image files, no AI images)
+> ⚠️ Prototype · ชื่อเกม Pond Oven
+
+Art: hand-drawn style images generated with Codex CLI image_generation (AI concept-grade), adjusted −15% orange
 
 ## ไทย
 เกมทำพิซซ่าน่ารักในอาณาจักรเป็ด (เวอร์ชันทดลอง 1 ถาด) เล่นบนมือถือแนวตั้ง
@@ -21,4 +23,5 @@ A cozy one-pizza vertical slice: a duck customer orders, you make the pizza with
 - Title lives in one place: `js/config.js` (`GAME_TITLE`, `GAME_TITLE_TH`, `SUBTITLE`).
 - Sound is synthesized with WebAudio (no audio files). Haptics use `navigator.vibrate` when available (not on iOS Safari).
 - Fonts: Mitr and Fredoka (SIL Open Font License 1.1), embedded in `assets/fonts/` with their `OFL-*.txt`.
+- Images: `assets/img/*.webp` (backgrounds, ducks, toppings, bowls; `bg-shop-front.webp` = counter layer cut from bg-shop by `qa/tools/make_shop_front.py`). Pizza, fire and FX are still painted in code. All images are preloaded behind a small loading card.
 - Test hook for automation: `window.__game.state()`, `.geom()`.

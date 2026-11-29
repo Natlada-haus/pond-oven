@@ -1,6 +1,7 @@
-import { GAME_TITLE, GAME_TITLE_TH, SUBTITLE, STORAGE_KEY, PAL, TOPPINGS, TRAY_ORDER, RECIPES, CUSTOMERS, CHEF, STEPS, INSTR, WEIGHTS, BAKE } from "./config.js";
-import { clamp, lerp, TAU, easeOutBack, easeOutCubic, easeInOutCubic, rng, spring, makeCanvas, angDiff, rgba } from "./util.js";
-import { drawDuck, drawTopping, iconURL, renderPizza, drawTableBg, drawShopBg, drawFire, drawCounter, drawPeel, drawHeart, drawSparkle, drawRays, drawOvenShape, ell, circ, rr } from "./art.js";
+import { GAME_TITLE, GAME_TITLE_TH, SUBTITLE, STORAGE_KEY, PAL, TOPPINGS, TRAY_ORDER, RECIPES, CUSTOMERS, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
+import { clamp, lerp, TAU, easeOutBack, easeInOutCubic, rng, spring, makeCanvas, rgba } from "./util.js";
+import { renderPizza, drawFire, drawGlow, drawPeel, drawHeart, drawSparkle, drawRays, drawDuckSprite, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
+import { IMG, preload, imgURL } from "./assets.js";
 import { Audio } from "./audio.js";
 
 const $ = (s) => document.querySelector(s);
@@ -54,22 +55,31 @@ function resize() {
   L.R = Math.min(132, Math.floor((H - 332) / 2 - 6));
   L.trayY = H - 128;
   L.trays = TRAY_ORDER.map((type, i) => ({ type, x: 39 + i * 78, y: L.trayY }));
-  L.counterY = H - 236;
-  L.win = { x: 86, y: L.counterY - 222, r: 64 };
-  L.oven = { x: 318, w: 150, y: L.counterY - 250, h: 250, mw: 76, mh: 72 };
-  // oven close-up scene
-  L.ovenC = { x: 195, w: 372, y: 96, h: Math.round(H * 0.6 - 96), mw: 236, mh: Math.round(Math.min(190, H * 0.25)) };
-  L.ovenBase = L.ovenC.y + L.ovenC.h;
-  L.peelY = Math.min(H - 150, L.ovenBase + 150);
-  L.gaugeY = L.ovenBase + 34;
+  // background art placement (cover-fit to the whole viewport) + anchors derived from the images
+  const e = extents();
+  L.bgShop = coverRect(BG.W, BG.H, e, BG.shop.focusX, { imgY: BG.shop.counterY, y: Math.max(455, Math.round(H * 0.583)) });
+  L.bgTable = coverRect(BG.W, BG.H, e, BG.table.focusX);
+  L.bgOven = coverRect(BG.W, BG.H, e, BG.oven.focusX);
+  L.counterY = Math.round(L.bgShop.toY(BG.shop.counterY));
+  const so = BG.shop.oven;
+  L.oven = { x: L.bgShop.toX(so.x), y: L.bgShop.toY(so.y), r: so.r * L.bgShop.k };
+  // oven close-up scene: mouth geometry from the painted oven
+  const bo = L.bgOven, O = BG.oven;
+  L.ovenC = { x: bo.toX(O.x), archY: bo.toY(O.archY), r: O.r * bo.k, fireY: bo.toY(O.fireY) };
+  L.ovenC.mw = L.ovenC.r * 2; L.ovenC.mh = bo.toY(O.floorY) - (L.ovenC.archY - L.ovenC.r);
+  L.ovenBase = bo.toY(O.floorY);
+  L.mouthY = lerp(L.ovenC.fireY, L.ovenBase, 0.5);
+  L.gaugeY = Math.round(bo.toY(O.ledgeY));
+  L.peelY = Math.min(H - 140, Math.max(L.gaugeY + 150, L.ovenBase + 160));
   // result
   L.resY = Math.round((240 + H - 236) / 2 + 6);
   L.resR = Math.min(118, Math.floor((H - 476) / 2));
   const lab = $("#tray-labels");
-  lab.style.top = (L.trayY + 33) + "px";
+  lab.style.top = (L.trayY + 36) + "px";
   lab.innerHTML = L.trays.map((t) => `<span style="left:${t.x}px">${TOPPINGS[t.type].th}</span>`).join("");
   G.bgs = {};
   allocPizzaCanvas();
+  if (G.cust && (G.scene === "order" || G.scene === "serve")) layoutCustomer();
   $("#rotate").classList.toggle("hide", !(vw > vh && vh < 520 && matchMedia("(pointer: coarse)").matches));
 }
 function extents(sc = 1) { return { x0: -G.ox / G.s, y0: -G.oy / G.s, x1: (G.vw - G.ox) / G.s, y1: (G.vh - G.oy) / G.s }; }
@@ -78,41 +88,24 @@ function bg(name) {
   const k = Math.min(G.dpr, 2);
   const c = makeCanvas(G.vw * k, G.vh * k), g = c.getContext("2d");
   g.setTransform(k * G.s, 0, 0, k * G.s, k * G.ox, k * G.oy);
-  const e = extents();
-  if (name === "table") drawTableBg(g, e.x0, e.y0, e.x1, e.y1, G.L);
-  else if (name === "shop") drawShopBg(g, e.x0, e.y0, e.x1, e.y1, G.L);
-  else if (name === "counter") drawCounter(g, e.x0, e.x1, G.L.counterY, e.y1);
-  else if (name === "oven") drawOvenBg(g, e);
+  g.imageSmoothingQuality = "high";
+  const L = G.L;
+  if (name === "table") { const r = L.bgTable; g.drawImage(IMG["bg-table"], r.x, r.y, r.w, r.h); }
+  else if (name === "shop") { const r = L.bgShop; g.drawImage(IMG["bg-shop"], r.x, r.y, r.w, r.h); }
+  else if (name === "counter") { // counter + items layer, drawn over the customer
+    const r = L.bgShop, im = IMG["bg-shop-front"];
+    g.drawImage(im, r.x, r.toY(BG.shop.frontTop), im.width * r.k, im.height * r.k);
+  } else if (name === "oven") { const r = L.bgOven; g.drawImage(IMG["bg-oven"], r.x, r.y, r.w, r.h); }
+  if (name !== "counter") vignette(g, extents());
   G.bgs[name] = c;
   return c;
 }
-function drawOvenBg(g, e) {
-  const L = G.L;
-  const gr = g.createLinearGradient(0, e.y0, 0, e.y1);
-  gr.addColorStop(0, "#D07D62"); gr.addColorStop(1, "#E3A385");
-  g.fillStyle = gr; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
-  // wall bricks texture
-  g.save(); g.globalAlpha = 0.25;
-  for (let y = e.y0, r = 0; y < L.ovenBase; y += 18, r++) for (let x = e.x0 - (r % 2) * 20; x < e.x1; x += 40) { g.fillStyle = r % 3 ? "#C9694C" : "#E8A68A"; rr(g, x + 2, y + 2, 36, 14, 3); g.fill(); }
-  g.restore();
-  drawOvenShape(g, L.ovenC.x, L.ovenC.y, L.ovenC.w, L.ovenC.h, L.ovenC.mw, L.ovenC.mh, 77);
-  // wooden counter below oven
-  const cy = L.ovenBase + 14;
-  g.fillStyle = "#C98E5A"; g.fillRect(e.x0, cy, e.x1 - e.x0, e.y1 - cy);
-  g.strokeStyle = "rgba(107,62,42,.18)"; g.lineWidth = 1.2;
-  for (let y = cy + 12; y < e.y1; y += 26) { g.beginPath(); g.moveTo(e.x0, y); g.bezierCurveTo(100, y + 6, 280, y - 6, e.x1, y + 3); g.stroke(); }
-  g.fillStyle = "rgba(60,25,10,.25)"; g.fillRect(e.x0, cy, e.x1 - e.x0, 8);
-  // gingham cloth corner
-  g.save(); g.translate(e.x0 - 10, e.y1 - 40); g.rotate(-0.2);
-  g.fillStyle = "#FFF3DC"; g.fillRect(0, -40, 120, 120);
-  g.fillStyle = "rgba(228,108,92,.5)";
-  for (let i = 0; i < 7; i += 2) { g.fillRect(i * 17, -40, 17, 120); g.fillRect(0, -40 + i * 17, 120, 17); }
-  g.restore();
-  const v = g.createRadialGradient(195, L.ovenBase - 80, 80, 195, L.ovenBase, 520);
-  v.addColorStop(0, "rgba(90,40,20,0)"); v.addColorStop(1, "rgba(90,40,20,.38)");
+function vignette(g, e) {
+  const cx = (e.x0 + e.x1) / 2, cy = (e.y0 + e.y1) / 2;
+  const v = g.createRadialGradient(cx, cy * 0.9, Math.min(e.x1 - e.x0, e.y1 - e.y0) * 0.45, cx, cy, Math.max(e.x1 - e.x0, e.y1 - e.y0) * 0.75);
+  v.addColorStop(0, "rgba(90,40,20,0)"); v.addColorStop(1, "rgba(90,40,20,.22)");
   g.fillStyle = v; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
 }
-
 // ── pizza model ────────────────────────────────────────────
 const PN = 40, PSPAN = 2.6; // coverage grid over [-1.3,1.3]
 function newPizza(seed) {
@@ -120,7 +113,7 @@ function newPizza(seed) {
   const P = {
     stage: "dough", dough: 0.38, wobble: 0, squash: 0, sqv: 0, bake: 0,
     sauceCv: makeCanvas(512, 512), cheeseCv: makeCanvas(512, 512), sauceAmt: 0, cheeseAmt: 0,
-    sauceGrid: new Uint8Array(PN * PN), cheeseGrid: new Uint8Array(PN * PN), spill: 0,
+    sauceGrid: new Uint8Array(PN * PN), cheeseGrid: new Uint8Array(PN * PN), cheeseCnt: new Uint8Array(PN * PN), spill: 0,
     toppings: [], topR: 0.115, cuts: [], sep: 0, falling: [], scores: {},
     flour: [], gloss: [], blisters: [], char: [], dirty: true,
   };
@@ -206,6 +199,7 @@ function drawParts(c) {
 }
 
 // ── ducks ──────────────────────────────────────────────────
+const DUCK_H = 205; // sprite height (stage px) at scale 1
 function makeDuck(look, x, y, scale) {
   return { look, x, y, scale, t: Math.random() * 10, blink: 0, nextBlink: 1 + Math.random() * 2, mouth: 0, flap: 0, flapV: 0, sq: 0, sqv: 0, walk: 0, tilt: 0, mood: "neutral", bigEyes: false, tx: x, walking: false, hop: 0 };
 }
@@ -226,13 +220,20 @@ function updateDuck(d, dt) {
   } else d.tilt *= 1 - dt * 8;
   d.hop = Math.max(0, d.hop - dt);
 }
+function duckImg(d) {
+  const k = d.look.sprite;
+  return k === "chef" ? IMG.chef : IMG[`${k}-${d.mood === "meh" ? "meh" : "happy"}`];
+}
+const duckH = (d) => DUCK_H * d.scale;
 function drawDuckS(c, d) {
-  const bob = d.walking ? Math.abs(Math.sin(d.walk)) * -6 : Math.sin(d.t * 2.4) * 1.5;
-  const hopY = d.hop > 0 ? -Math.sin((1 - d.hop / 0.45) * Math.PI) * 26 : 0;
-  drawDuck(c, d.look, {
-    x: d.x, y: d.y + bob + hopY, scale: d.scale, t: d.t, blink: d.blink, mouth: d.mouth,
-    tilt: d.tilt, sq: d.sq + (d.walking ? 0 : Math.sin(d.t * 2.4) * 0.012), flap: d.flap, mood: d.mood,
-    walk: d.walking ? d.walk : 0, lookX: Math.sin(d.t * 0.7) * 0.4, bigEyes: d.bigEyes,
+  // waddle bob while walking, slow idle breathing otherwise; hop arc on happy
+  const bob = d.walking ? Math.abs(Math.sin(d.walk)) * 6 : Math.sin(d.t * 2.4) * 1.2;
+  const hopY = d.hop > 0 ? Math.sin((1 - d.hop / 0.45) * Math.PI) * 26 : 0;
+  // fake blink = tiny vertical squash; quack = flap spring drives a quick stretch + wiggle
+  const sq = d.sq + (d.walking ? 0 : Math.sin(d.t * 2.4) * 0.014) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
+  drawDuckSprite(c, duckImg(d), {
+    x: d.x, y: d.y, h: duckH(d), lift: bob + hopY, sq,
+    tilt: d.tilt + Math.sin(d.t * 18) * d.mouth * 0.035 + (d.mood === "meh" ? -0.03 : 0),
   });
 }
 function quackDuck(d, happy = true) {
@@ -267,12 +268,13 @@ function setInstr(key) {
   $("#dots").innerHTML = STEPS.map((s, k) => `<span class="dot ${k < step ? "done" : k === step ? "cur" : ""}">${k + 1} ${s.en}</span>`).join("");
   animIn($("#instr"));
 }
-function drawFace(look) {
-  const f = $("#face"), c = f.getContext("2d");
+function drawFace(def) {
+  // order-card icon = head crop of the customer sprite
+  const f = $("#face"), c = f.getContext("2d"), im = IMG[def.sprite + "-happy"];
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, f.width, f.height);
-  const k = f.width / 132;
-  const hatUp = look.hat ? 26 : 10;
-  drawDuck(c, look, { x: 66 * k, y: (66 + 112 * 0.78 + hatUp * 0.3) * k, scale: 0.78 * k, t: 0, blink: 0 });
+  const [cx, cy, sz] = def.face;
+  c.imageSmoothingQuality = "high";
+  c.drawImage(im, cx - sz / 2, cy - sz / 2, sz, sz, 0, 0, f.width, f.height);
 }
 function orderChips() {
   const rec = RECIPES[G.cust.def.recipe];
@@ -355,16 +357,54 @@ function enterScene(name) {
 
 function startCustomer() {
   const def = CUSTOMERS[save.cust % CUSTOMERS.length];
-  G.cust = makeDuck(def.look, 470, G.L.counterY + 46, 1.12);
+  G.cust = makeDuck({ ...def.look, sprite: def.sprite }, 470, G.L.counterY + 72, 1.12);
   G.cust.def = def;
-  G.cust.tx = 205; G.cust.walking = true;
+  G.cust.tx = CUST_X; G.cust.walking = true;
+  fillBubble(def);
+  layoutCustomer();
   G.pizza = newPizza(save.served * 7 + 3);
   G.pizza.dirty = true;
   G.step = -1;
   G.score = null;
-  drawFace(def.look);
+  drawFace(def);
   $("#o-name").textContent = `${def.th} · ${RECIPES[def.recipe].th}`;
   orderChips();
+}
+
+// Fix v3: the customer stands IN FRONT of the counter (no depth occlusion), whole body visible.
+// Per viewport height: feet sit above the "Let's cook" button, the speech bubble sits above the hat,
+// and on short phones the bubble scales down (CSS `scale`, origin bottom-centre) before the customer shrinks.
+const CUST_X = 212, SERVE_CUST_X = 128, SERVE_PLATE_X = 282;
+const BUB_TOP = 66, BUB_TAIL = 18, BUB_GAP = 8;
+function fillBubble(def) {
+  const rec = RECIPES[def.recipe];
+  $("#b-name").textContent = def.th; $("#b-role").textContent = `${def.roleTh} · ${def.en}`;
+  $("#b-line").textContent = def.lineTh; $("#b-line-en").textContent = def.lineEn;
+  $("#rc-th").textContent = "พิซซ่า" + rec.th; $("#rc-en").textContent = rec.en;
+  $("#rc-items").innerHTML = Object.entries(rec.need).map(([t, n]) => `<div class="rc-item"><img src="${G.toppingIcons[t]}" alt=""><b>×${n}</b><span>${TOPPINGS[t].th}</span></div>`).join("");
+}
+function layoutCustomer() {
+  const d = G.cust; if (!d) return;
+  const H = G.H, b = $("#bubble");
+  const hidden = b.classList.contains("hide");
+  if (hidden) { b.style.visibility = "hidden"; b.classList.remove("hide"); }
+  const bh = b.offsetHeight || 240; // layout px = stage px (the stage is scaled as a whole)
+  if (hidden) { b.classList.add("hide"); b.style.visibility = ""; }
+  const foot = H - 100; // clear of the bottom-right "Let's cook" button
+  const minH = DUCK_H * 0.95, maxH = DUCK_H * 1.45;
+  const room = (bs) => foot - (BUB_TOP + bh * bs + BUB_TAIL + BUB_GAP);
+  let bs = 1;
+  if (room(1) < minH) bs = clamp((foot - minH - BUB_TOP - BUB_TAIL - BUB_GAP) / bh, 0.74, 1);
+  const ch = clamp(room(bs), DUCK_H * 0.8, maxH);
+  d.scale = ch / DUCK_H; d.y = foot;
+  // wide sprites (Granny Sali) shift so their box clears the chef peek (order: chef bottom-left; serve: bottom-right)
+  const half = (duckImg(d).width / duckImg(d).height) * ch / 2;
+  if (G.scene === "serve") d.x = clamp(SERVE_CUST_X, half - 8, 390 - half);
+  else { const cx = Math.max(CUST_X, 18 + (IMG.chef.width / IMG.chef.height) * DUCK_H * 1.08 / 2 + 6 + half); if (d.walking) d.tx = cx; else d.x = cx; }
+  const bottom = foot - ch - BUB_TAIL - BUB_GAP; // bubble box bottom (tail tip sits BUB_GAP above the hat)
+  b.style.scale = bs === 1 ? "" : bs.toFixed(3);
+  b.style.top = Math.round(Math.max(BUB_TOP - bh * (1 - bs), bottom - bh)) + "px";
+  G.L.bubBottom = bottom;
 }
 
 function beginStep(i) {
@@ -411,7 +451,7 @@ const SCENES = {};
 
 SCENES.title = {
   enter() {
-    G.chef = makeDuck(CHEF, 195, G.H - 168, clamp((G.H - 170 - 300) / 190, 0.9, 1.5));
+    G.chef = makeDuck(CHEF, 195, G.H - 160, clamp((G.H - 170 - 300) / 190, 0.9, 1.45));
     $("#t-title").textContent = GAME_TITLE;
     $("#t-th").textContent = GAME_TITLE_TH;
     $("#t-sub").textContent = SUBTITLE + " · ร้านพิซซ่าเล็ก ๆ ของเชฟเป็ด";
@@ -420,9 +460,9 @@ SCENES.title = {
   update(dt) { updateDuck(G.chef, dt); if (G.sceneT > 0.6 && Math.random() < dt * 0.25) quackDuckSilent(G.chef); },
   down(p) {
     const ch = G.chef;
-    if (Math.abs(p.x - ch.x) < 70 * ch.scale && p.y < ch.y && p.y > ch.y - 200 * ch.scale) {
+    if (Math.abs(p.x - ch.x) < 70 * ch.scale && p.y < ch.y && p.y > ch.y - duckH(ch)) {
       quackDuck(ch, true); ch.hop = 0.45; buzz(12);
-      burst("heart", ch.x, ch.y - 150 * ch.scale, 3, 90, { max: 1.1, size: 1.1, g: -40 });
+      burst("heart", ch.x, ch.y - duckH(ch) * 0.75, 3, 90, { max: 1.1, size: 1.1, g: -40 });
     }
   },
 };
@@ -431,7 +471,7 @@ function quackDuckSilent(d) { d.flapV += 4; d.sqv -= 1; }
 SCENES.order = {
   enter() {
     startCustomer();
-    G.chef = makeDuck(CHEF, 64, G.H + 70, 1.15);
+    G.chef = makeDuck(CHEF, 18, G.H + 90, 1.08); // peeks bottom-left, clear of the customer
     G.orderShown = false;
   },
   update(dt) {
@@ -439,22 +479,16 @@ SCENES.order = {
     if (!G.orderShown && !G.cust.walking) {
       G.orderShown = true;
       quackDuck(G.cust, true);
-      const def = G.cust.def, rec = RECIPES[def.recipe];
-      $("#b-name").textContent = def.th; $("#b-role").textContent = `${def.roleTh} · ${def.en}`;
-      $("#b-line").textContent = def.lineTh; $("#b-line-en").textContent = def.lineEn;
-      $("#rc-th").textContent = "พิซซ่า" + rec.th; $("#rc-en").textContent = rec.en;
-      $("#rc-items").innerHTML = Object.entries(rec.need).map(([t, n]) => `<div class="rc-item"><img src="${G.toppingIcons[t]}" alt=""><b>×${n}</b><span>${TOPPINGS[t].th}</span></div>`).join("");
       const b = $("#bubble");
-      show("#bubble"); animIn(b);
-      b.style.top = Math.max(70, G.cust.y - 205 * G.cust.scale - b.offsetHeight - 22) + "px";
+      show("#bubble"); layoutCustomer(); animIn(b);
       setTimeout(() => { if (G.scene === "order") { show("#btn-take"); animIn($("#btn-take"), "pop"); } }, 450);
-      burst("sparkle", G.cust.x, G.cust.y - 170, 6, 90, { max: 0.6 });
+      burst("sparkle", G.cust.x, G.cust.y - duckH(G.cust) * 0.8, 6, 90, { max: 0.6 });
     }
   },
   draw(c) { shopDynamic(c); },
   down(p) {
     const d = G.cust;
-    if (!d.walking && Math.abs(p.x - d.x) < 70 && p.y > d.y - 230 && p.y < G.L.counterY) { quackDuck(d, true); burst("heart", d.x, d.y - 180, 2, 60, { max: 1, g: -30 }); }
+    if (!d.walking && Math.abs(p.x - d.x) < 70 && p.y > d.y - duckH(d) && p.y < d.y) { quackDuck(d, true); d.hop = 0.45; burst("heart", d.x, d.y - duckH(d) * 0.8, 2, 60, { max: 1, g: -30 }); }
   },
 };
 
@@ -595,7 +629,7 @@ SCENES.sauce = {
 function drawLadle(c, x, y, alpha = 1) {
   c.save(); c.globalAlpha = alpha; c.translate(x, y);
   c.strokeStyle = PAL.outline; c.lineWidth = 3;
-  c.fillStyle = "#D9A46C"; c.save(); c.rotate(-0.7); rr(c, -5, -78, 10, 60, 5); c.fill(); c.stroke(); c.restore();
+  c.fillStyle = "#D1A474"; c.save(); c.rotate(-0.7); rr(c, -5, -78, 10, 60, 5); c.fill(); c.stroke(); c.restore();
   c.fillStyle = "#E8E2D8"; ell(c, 0, 0, 20, 16); c.fill(); c.stroke();
   c.fillStyle = PAL.tomato; ell(c, 0, 1, 15, 11); c.fill();
   c.fillStyle = "rgba(255,255,255,.5)"; ell(c, -5, -3, 5, 2.4, -0.3); c.fill();
@@ -638,24 +672,38 @@ SCENES.cheese = {
   },
   land(f) {
     const P = G.pizza, r = Math.hypot(f.u, f.v), L = G.L;
-    if (r > P.dough * 0.93) { if (Math.random() < 0.3) emit("crumb", L.px + f.u * L.R, L.py + f.v * L.R, { vx: f.u * 30, vy: f.v * 30 + 10, max: 0.6, col: "#FFE08A", size: 1, rot: f.rot, drag: 3 }); return; }
+    if (r > P.dough * 0.93) { if (Math.random() < 0.3) emit("crumb", L.px + f.u * L.R, L.py + f.v * L.R, { vx: f.u * 30, vy: f.v * 30 + 10, max: 0.6, col: "#F6DC93", size: 1, rot: f.rot, drag: 3 }); return; }
     const g = P.cheeseCv.getContext("2d");
     const x = u2p(f.u), y = u2p(f.v), k = 512 / PSPAN;
-    // melty base
-    const gr = g.createRadialGradient(x, y, 0, x, y, 0.085 * k);
-    gr.addColorStop(0, "rgba(255,226,130,.85)"); gr.addColorStop(0.6, "rgba(255,230,150,.6)"); gr.addColorStop(1, "rgba(255,236,170,0)");
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, 0.085 * k, 0, TAU); g.fill();
-    if (Math.random() < 0.45) { markGrid(P.cheeseGrid, f.u, f.v, 0.075); P.cheeseAmt++; P.dirty = true; return; }
-    // shred
-    g.save(); g.translate(x, y); g.rotate(f.rot);
-    const len = f.len * k * 1.15, w = 0.03 * k;
-    g.fillStyle = "#FFDB70"; g.strokeStyle = "rgba(222,160,50,.85)"; g.lineWidth = 1.2;
-    rr(g, -len / 2, -w / 2, len, w, w / 2); g.fill(); g.stroke();
-    g.fillStyle = "rgba(255,255,240,.85)"; rr(g, -len / 2 + 2, -w / 2 + 1, len * 0.6, w * 0.3, w * 0.15); g.fill();
+    // one melty patch per grid cell (sauce keeps peeking between patches), then at most 2 shreds on top
+    const cs = PSPAN / PN, ci = Math.min(PN * PN - 1, Math.floor((f.v + 1.3) / cs) * PN + Math.floor((f.u + 1.3) / cs));
+    const n = P.cheeseCnt[ci]++;
+    g.save();
+    g.beginPath(); g.arc(256, 256, (P.dough * 0.85 / PSPAN) * 512, 0, TAU); g.clip(); // stay inside the crust
+    // Fix v3: creamy melty clumps. A smooth noise field decides clump size so cheese gathers in soft
+    // patches and the sauce shows between them (visual only; the coverage grid below is unchanged).
+    const nz = 0.5 + 0.26 * Math.sin(f.u * 8.3 + 1.3) * Math.sin(f.v * 7.6 + 0.7) + 0.18 * Math.sin(f.u * 4.1 - f.v * 5.3 + 2.1) + 0.08 * Math.sin(f.u * 19 + f.v * 13);
+    if (n === 0 && nz >= 0.46) {
+      // big soft puddles that merge with their neighbours into melty clumps
+      const sz = lerp(0.75, 1.1, clamp((nz - 0.46) / 0.4));
+      for (let i = 0; i < 3; i++) {
+        const a = f.rot + i * 2.1, q = i ? 0.03 * k * sz : 0, px = x + Math.cos(a) * q, py = y + Math.sin(a) * q, rr0 = (i ? 0.05 : 0.066) * k * sz;
+        const gr = g.createRadialGradient(px, py, 0, px, py, rr0);
+        // flat cream with a soft alpha edge: overlapping puddles fuse into one smooth patch (edge shading is added in renderPizza)
+        gr.addColorStop(0, "rgba(252,242,212,.97)"); gr.addColorStop(0.72, "rgba(252,242,212,.95)"); gr.addColorStop(1, "rgba(252,242,212,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(px, py, rr0, 0, TAU); g.fill();
+      }
+    } else if (n === 1 && nz >= 0.5 && Math.random() < 0.2) { // occasional melty strand
+      g.translate(x, y); g.rotate(f.rot);
+      const len = f.len * k * 0.55, w = 0.026 * k;
+      g.fillStyle = "#FBEBC6"; g.strokeStyle = "rgba(200,158,92,.32)"; g.lineWidth = 1;
+      rr(g, -len / 2, -w / 2, len, w, w / 2); g.fill(); g.stroke();
+      g.fillStyle = "rgba(255,255,246,.6)"; rr(g, -len / 2 + 2, -w / 2 + 1, len * 0.5, w * 0.3, w * 0.15); g.fill();
+    }
     g.restore();
     markGrid(P.cheeseGrid, f.u, f.v, 0.075);
     P.cheeseAmt++; P.dirty = true;
-    if (Math.random() < 0.08) emit("crumb", L.px + f.u * L.R, L.py + f.v * L.R, { vx: (Math.random() - 0.5) * 60, vy: -40, g: 200, max: 0.4, col: "#FFE08A", size: 0.7, rot: f.rot, vr: 6 });
+    if (Math.random() < 0.08) emit("crumb", L.px + f.u * L.R, L.py + f.v * L.R, { vx: (Math.random() - 0.5) * 60, vy: -40, g: 200, max: 0.4, col: "#F6DC93", size: 0.7, rot: f.rot, vr: 6 });
   },
   draw(c) {
     const L = G.L, P = G.pizza;
@@ -665,7 +713,7 @@ SCENES.cheese = {
       const x = L.px + f.u * L.R, y = L.py + f.v * L.R - h;
       c.save(); c.translate(x, y); c.rotate(f.rot + k * 2); c.scale(sc, sc);
       const len = f.len * L.R, w = 0.024 * L.R;
-      c.fillStyle = "#FFE48C"; c.strokeStyle = "rgba(200,140,40,.9)"; c.lineWidth = 1;
+      c.fillStyle = "#F6DF95"; c.strokeStyle = "rgba(190,145,70,.85)"; c.lineWidth = 1;
       rr(c, -len / 2, -w / 2, len, w, w / 2); c.fill(); c.stroke();
       c.restore();
     }
@@ -679,10 +727,10 @@ SCENES.cheese = {
 function drawCheeseBlock(c, x, y, a) {
   c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(-0.15 + Math.sin(G.t * 20) * (G.ptr ? 0.05 : 0));
   c.strokeStyle = PAL.outline; c.lineWidth = 3;
-  c.fillStyle = "#FFD66B";
+  c.fillStyle = "#F4D176";
   c.beginPath(); c.moveTo(-26, 12); c.lineTo(26, 12); c.lineTo(26, -6); c.lineTo(-10, -22); c.lineTo(-26, -6); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#FFE9A3"; c.beginPath(); c.moveTo(-26, -6); c.lineTo(-10, -22); c.lineTo(26, -6); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#F2B940"; [[-14, 2, 4], [6, 4, 3], [16, -1, 2.5]].forEach(([hx, hy, hr]) => { circ(c, hx, hy, hr); c.fill(); });
+  c.fillStyle = "#F8E5AA"; c.beginPath(); c.moveTo(-26, -6); c.lineTo(-10, -22); c.lineTo(26, -6); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = "#E5B44D"; [[-14, 2, 4], [6, 4, 3], [16, -1, 2.5]].forEach(([hx, hy, hr]) => { circ(c, hx, hy, hr); c.fill(); });
   c.restore();
 }
 
@@ -729,22 +777,20 @@ SCENES.toppings = {
     L.trays.forEach((t, i) => {
       const needed = t.type in rec;
       c.save(); c.translate(t.x, t.y);
-      c.fillStyle = "rgba(90,40,20,.25)"; ell(c, 2, 6, 34, 30); c.fill();
-      c.fillStyle = "#F3E3C8"; c.strokeStyle = PAL.outline; c.lineWidth = 3; circ(c, 0, 0, 32); c.fill(); c.stroke();
-      c.fillStyle = "#E3C9A2"; circ(c, 0, 1, 25); c.fill();
-      c.strokeStyle = "rgba(255,255,255,.6)"; c.lineWidth = 2.5; c.beginPath(); c.arc(0, 0, 28, Math.PI * 1.1, Math.PI * 1.5); c.stroke();
-      const pr = rng(i + 3);
-      for (let k = 0; k < 5; k++) drawTopping(c, t.type, (pr() - 0.5) * 26, (pr() - 0.5) * 22, 10.5, pr() * 6);
+      const bw = 72, im = IMG["bowl-" + t.type], bh = bw * im.height / im.width;
+      c.fillStyle = "rgba(90,40,20,.24)"; ell(c, 2, bh * 0.42, 33, 9); c.fill();
+      c.imageSmoothingQuality = "high";
+      c.drawImage(im, -bw / 2, -bh / 2 - 2, bw, bh);
       if (needed) { // little mint check badge for recipe items
-        c.fillStyle = PAL.mint; c.strokeStyle = PAL.outline; c.lineWidth = 2; circ(c, 24, -24, 9); c.fill(); c.stroke();
-        c.strokeStyle = "#fff"; c.lineWidth = 2.6; c.beginPath(); c.moveTo(19.5, -24); c.lineTo(23, -20.5); c.lineTo(28.5, -27); c.stroke();
+        c.fillStyle = PAL.mint; c.strokeStyle = "rgba(107,62,42,.8)"; c.lineWidth = 2; circ(c, 27, -30, 9); c.fill(); c.stroke();
+        c.strokeStyle = "#fff"; c.lineWidth = 2.6; c.beginPath(); c.moveTo(22.5, -30); c.lineTo(26, -26.5); c.lineTo(31.5, -33); c.stroke();
       }
       c.restore();
     });
     if (G.held) {
       const h = G.held;
-      c.fillStyle = "rgba(90,40,20,.25)"; ell(c, h.x + 6, h.y + 10, 15, 12); c.fill();
-      drawTopping(c, h.type, h.x, h.y, G.pizza.topR * L.R * 1.3, h.rot);
+      // lifted piece: bigger, shadow further away
+      drawToppingSprite(c, h.type, h.x, h.y, G.pizza.topR * L.R * 1.3, h.rot);
     }
   },
   down(p) {
@@ -788,7 +834,7 @@ SCENES.toppings = {
   },
   place(type, u, v, rot) {
     const P = G.pizza, L = G.L;
-    P.toppings.push({ type, x: u, y: v, rot, s: 1.6, sv: 0 });
+    P.toppings.push({ type, x: u, y: v, rot, s: 1.6, sv: 0, k: 0.9 + Math.random() * 0.2 });
     P.dirty = true; P.sqv += 0.7;
     const rec = RECIPES[G.cust.def.recipe].need;
     const cnt = toppingCounts();
@@ -831,7 +877,7 @@ SCENES.oven = {
   update(dt) {
     const ov = G.ov, L = G.L, P = G.pizza;
     if (G.chef) { updateDuck(G.chef, dt); G.chef.lookX = 1; }
-    const mouthY = L.ovenBase - L.ovenC.mh * 0.28;
+    const mouthY = L.mouthY;
     if (ov.phase === "load") {
       if (!G.ptr) [ov.y, ov.vy] = spring(ov.y, ov.vy, L.peelY, 160, 14, dt);
     } else if (ov.phase === "slide") {
@@ -840,7 +886,7 @@ SCENES.oven = {
       if (ov.k >= 1) {
         ov.phase = "bake"; audio.thud(); audio.fireStart(); buzz(25); G.shake = 4;
         setInstr("oven2"); show("#btn-pull"); animIn($("#btn-pull"), "pop");
-        burst("sparkle", L.px, mouthY, 8, 120, { max: 0.6, col: "#FFD27A" });
+        burst("sparkle", L.px, mouthY, 8, 120, { max: 0.6, col: "#F5CF84" });
       }
     } else if (ov.phase === "bake") {
       const prev = P.bake;
@@ -876,9 +922,9 @@ SCENES.oven = {
   },
   draw(c) {
     const L = G.L, ov = G.ov, P = G.pizza, O = L.ovenC;
-    const mouthY = L.ovenBase - O.mh * 0.28;
-    const fireK = ov.phase === "bake" ? 1.25 : 0.85;
-    drawFire(c, O.x, L.ovenBase - O.mh * 0.42, O.mw * 0.34, O.mh * 0.55, G.t, fireK);
+    const mouthY = L.mouthY;
+    const fireK = ov.phase === "bake" ? 1.2 : 0.75;
+    drawFire(c, O.x, O.fireY, O.r * 0.42, O.r * 0.7, G.t, fireK);
     pizzaRender();
     const inside = ov.phase === "bake" || ov.phase === "slide" || (ov.phase === "out" && ov.outT < 0.3);
     const k = clamp((L.peelY - ov.y) / (L.peelY - mouthY));
@@ -886,15 +932,15 @@ SCENES.oven = {
     if (inside) {
       c.save();
       // clip to mouth opening while inside
-      const mr = O.mw / 2, my = L.ovenBase - O.mh;
-      if (ov.phase === "bake") { c.beginPath(); c.moveTo(O.x - mr, L.ovenBase + 6); c.lineTo(O.x - mr, my + mr * 0.5); c.arc(O.x, my + mr * 0.5, mr, Math.PI, 0); c.lineTo(O.x + mr, L.ovenBase + 6); c.closePath(); c.clip(); }
+      const mr = O.r * 0.97;
+      if (ov.phase === "bake") { c.beginPath(); c.moveTo(O.x - mr, L.ovenBase); c.lineTo(O.x - mr, O.archY); c.arc(O.x, O.archY, mr, Math.PI, 0); c.lineTo(O.x + mr, L.ovenBase); c.closePath(); c.clip(); }
       if (ov.phase !== "bake") drawPeel(c, L.px, ov.y, L.R * sc, 0.55);
       drawPizzaAt(c, L.px, ov.y, sc, 0.55);
       // fire glow on pizza
       c.globalCompositeOperation = "lighter";
-      const gl = c.createRadialGradient(O.x, L.ovenBase - O.mh * 0.5, 10, O.x, L.ovenBase - O.mh * 0.4, O.mw * 0.7);
-      gl.addColorStop(0, `rgba(255,140,50,${0.22 + Math.sin(G.t * 13) * 0.04})`); gl.addColorStop(1, "rgba(255,140,50,0)");
-      c.fillStyle = gl; c.fillRect(O.x - O.mw, L.ovenBase - O.mh, O.mw * 2, O.mh + 20);
+      const gl = c.createRadialGradient(O.x, O.fireY, 10, O.x, O.fireY, O.r * 1.1);
+      gl.addColorStop(0, `rgba(240,150,80,${0.22 + Math.sin(G.t * 13) * 0.04})`); gl.addColorStop(1, "rgba(240,150,80,0)");
+      c.fillStyle = gl; c.fillRect(O.x - O.r * 1.2, O.archY - O.r, O.r * 2.4, L.ovenBase - O.archY + O.r + 20);
       c.restore();
     } else {
       drawPeel(c, L.px, ov.y, L.R * sc, 0.55);
@@ -944,7 +990,7 @@ function drawGauge(c) {
   c.fillStyle = PAL.cream; c.strokeStyle = PAL.outline; c.lineWidth = 3;
   rr(c, x0 - 6, y - h / 2 - 6, x1 - x0 + 12, h + 12, 16); c.fill(); c.stroke();
   c.save(); rr(c, x0, y - h / 2, x1 - x0, h, 11); c.clip();
-  const zones = [[0, BAKE.perfectLo, "#F3D9A0"], [BAKE.perfectLo, BAKE.perfectHi, "#5CC2A9"], [BAKE.perfectHi, BAKE.burnt, "#E59A5C"], [BAKE.burnt, BAKE.max, "#7A4A30"]];
+  const zones = [[0, BAKE.perfectLo, "#EDD7A6"], [BAKE.perfectLo, BAKE.perfectHi, "#5CC2A9"], [BAKE.perfectHi, BAKE.burnt, "#DB9B66"], [BAKE.burnt, BAKE.max, "#7A4A30"]];
   zones.forEach(([a, b, col]) => { c.fillStyle = col; c.fillRect(bx(a), y - h / 2, bx(b) - bx(a) + 0.5, h); });
   c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(x0, y - h / 2, x1 - x0, 5);
   c.restore();
@@ -1020,7 +1066,7 @@ SCENES.slice = {
     audio.chop(); buzz(18); G.shake = 5; P.sqv += 1.2;
     for (let i = 0; i < 10; i++) {
       const k = Math.random() * 2 - 1;
-      emit("crumb", L.px + Math.cos(ang) * L.R * k, L.py + Math.sin(ang) * L.R * k, { vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 60, g: 320, max: 0.7, col: Math.random() < 0.5 ? "#E8B25E" : "#FFE08A", size: 0.8, rot: Math.random() * 6, vr: 8 });
+      emit("crumb", L.px + Math.cos(ang) * L.R * k, L.py + Math.sin(ang) * L.R * k, { vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 60, g: 320, max: 0.7, col: Math.random() < 0.5 ? "#DEB068" : "#F6DC93", size: 0.8, rot: Math.random() * 6, vr: 8 });
     }
     for (let i = 0; i < 3; i++) emit("steam", L.px + (Math.random() - 0.5) * L.R, L.py + (Math.random() - 0.5) * L.R, { vy: -40, max: 1.2 });
     const n = P.cuts.length;
@@ -1032,7 +1078,7 @@ SCENES.slice = {
 function drawCutter(c, x, y, a) {
   c.save(); c.translate(x, y); c.rotate(a + Math.PI / 2);
   c.strokeStyle = PAL.outline; c.lineWidth = 3;
-  c.fillStyle = "#D9A46C"; rr(c, -6, 14, 12, 46, 6); c.fill(); c.stroke();
+  c.fillStyle = "#D1A474"; rr(c, -6, 14, 12, 46, 6); c.fill(); c.stroke();
   c.fillStyle = "#C8432F"; rr(c, -4, 8, 8, 10, 3); c.fill(); c.stroke();
   const g = c.createRadialGradient(-5, -5, 2, 0, 0, 18);
   g.addColorStop(0, "#FFFFFF"); g.addColorStop(1, "#AEB5BB");
@@ -1099,9 +1145,10 @@ SCENES.serve = {
     G.score = { parts: sub, total, stars, coins, xp, isNew, happy: total >= 60 };
     save.done[recId] = true; save.coins += coins; save.xp += xp; save.served++; save.cust = (save.cust + 1) % CUSTOMERS.length;
     persist();
-    G.cust.x = 205; G.cust.walking = false; G.cust.tilt = 0; G.cust.mood = "neutral";
+    G.cust.x = SERVE_CUST_X; G.cust.walking = false; G.cust.tilt = 0; G.cust.mood = "neutral";
+    layoutCustomer();
     G.serveT = 0; G.reacted = false;
-    G.chef = makeDuck(CHEF, 64, G.H + 70, 1.15);
+    G.chef = makeDuck(CHEF, 360, G.H + 92, 1.05); // peeks bottom-right while the customer stands left
   },
   update(dt) {
     updateDuck(G.cust, dt); updateDuck(G.chef, dt);
@@ -1110,21 +1157,22 @@ SCENES.serve = {
     if (!G.reacted && G.serveT > 0.7) {
       G.reacted = true;
       if (s.happy) {
-        d.mood = "happy"; d.bigEyes = true; quackDuck(d, true); d.hop = 0.45; buzz([20, 40, 20]);
-        burst("heart", d.x, d.y - 190, 7, 130, { max: 1.6, size: 1.3, g: -60, drag: 1.5 });
+        d.mood = "happy"; quackDuck(d, true); d.hop = 0.45; buzz([20, 40, 20]);
+        setTimeout(() => { if (G.scene === "serve") { d.hop = 0.45; d.sqv -= 2.5; } }, 520);
+        burst("heart", d.x, d.y - duckH(d) * 0.85, 7, 130, { max: 1.6, size: 1.3, g: -60, drag: 1.5 });
       } else {
         d.mood = "meh"; quackDuck(d, false); buzz(15);
       }
       for (let i = 0; i < Math.min(12, Math.round(s.coins / 3)); i++) {
         setTimeout(() => {
-          emit("coinfly", L.px + (Math.random() - 0.5) * 60, L.counterY - 10, { tx: 330, ty: 30, max: 0.8 + Math.random() * 0.3 });
+          emit("coinfly", SERVE_PLATE_X + (Math.random() - 0.5) * 60, L.counterY - 10, { tx: 330, ty: 30, max: 0.8 + Math.random() * 0.3 });
           audio.coin(i);
         }, i * 70);
       }
       setTimeout(() => setCoins(true), 900);
     }
-    if (G.reacted && s.happy && Math.random() < dt * 3) emit("heart", d.x + (Math.random() - 0.5) * 80, d.y - 200, { vy: -50, vx: (Math.random() - 0.5) * 30, max: 1.4, size: 0.9 });
-    if (Math.random() < dt * 4) emit("steam", L.px + (Math.random() - 0.5) * 80, L.counterY - 8, { vy: -40, max: 1.2, size: 0.8 });
+    if (G.reacted && s.happy && Math.random() < dt * 3) emit("heart", d.x + (Math.random() - 0.5) * 80, d.y - duckH(d) * 0.9, { vy: -50, vx: (Math.random() - 0.5) * 30, max: 1.4, size: 0.9 });
+    if (Math.random() < dt * 4) emit("steam", SERVE_PLATE_X + (Math.random() - 0.5) * 50, L.counterY - 8, { vy: -40, max: 1.2, size: 0.8 });
     if (G.serveT > 2.3 && G.scene === "serve") goto("result", false);
   },
   draw(c) { shopDynamic(c); },
@@ -1148,7 +1196,7 @@ SCENES.result = {
     $("#r-name").innerHTML = `${rec.en}<small>พิซซ่า${rec.th}</small>`;
     $("#r-xp").textContent = `+${s.xp}XP`;
     animIn($(".r-bubble")); animIn($("#r-xp"));
-    const starSVG = (on) => `<svg class="star" viewBox="0 0 48 48"><path d="M24 4l6 13 14 1.5-10.5 9.5 3 14L24 35l-12.5 7 3-14L4 18.5 18 17z" fill="${on ? "#FFC94D" : "#E9D9BF"}" stroke="#6B3E2A" stroke-width="3" stroke-linejoin="round"/><path d="M17 19l4-1" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/></svg>`;
+    const starSVG = (on) => `<svg class="star" viewBox="0 0 48 48"><path d="M24 4l6 13 14 1.5-10.5 9.5 3 14L24 35l-12.5 7 3-14L4 18.5 18 17z" fill="${on ? "#F2C45A" : "#E9D9BF"}" stroke="#6B3E2A" stroke-width="3" stroke-linejoin="round"/><path d="M17 19l4-1" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/></svg>`;
     $("#r-stars").innerHTML = [0, 1, 2].map((i) => starSVG(i < s.stars)).join("");
     [...document.querySelectorAll("#r-stars .star")].forEach((el, i) => setTimeout(() => { el.classList.add(i < s.stars ? "on" : "dim"); if (i < s.stars) { audio.star(i); buzz(10); } }, 500 + i * 260));
     $("#r-score").innerHTML = `คะแนน <b>${s.total}</b>/100`;
@@ -1170,12 +1218,12 @@ SCENES.result = {
     const L = G.L;
     const e = extents();
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(G.blur, 0, 0, cv.width, cv.height); c.restore();
-    c.fillStyle = "rgba(255,226,190,.28)"; c.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
+    c.fillStyle = "rgba(250,228,200,.28)"; c.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
     const pop = easeOutBack(G.resPop);
     const glow = c.createRadialGradient(L.px, L.resY, 10, L.px, L.resY, L.resR * 2.2);
-    glow.addColorStop(0, "rgba(255,240,190,.7)"); glow.addColorStop(1, "rgba(255,240,190,0)");
+    glow.addColorStop(0, "rgba(250,238,198,.7)"); glow.addColorStop(1, "rgba(250,238,198,0)");
     c.fillStyle = glow; circ(c, L.px, L.resY, L.resR * 2.2); c.fill();
-    drawRays(c, L.px, L.resY, L.resR * 1.15, L.resR * 1.15 + 60 * pop, G.t, 16, "rgba(255,214,107,.9)");
+    drawRays(c, L.px, L.resY, L.resR * 1.15, L.resR * 1.15 + 60 * pop, G.t, 16, "rgba(244,209,118,.85)");
     // plate
     c.save(); c.translate(L.px, L.resY + 8); c.scale(pop, pop);
     c.fillStyle = "rgba(90,40,20,.25)"; ell(c, 0, L.resR * 0.12, L.resR * 1.12, L.resR * 1.05); c.fill();
@@ -1188,21 +1236,15 @@ SCENES.result = {
   },
 };
 
-// shared shop drawing (customers, oven fire, bulbs, counter, pizza on counter)
+// shared shop drawing: living light over the painted shop (oven fire, lamps, fairy bulbs) + customer
 function shopDynamic(c) {
-  const L = G.L, O = L.oven;
-  drawFire(c, O.x, L.counterY - 6, O.mw * 0.36, O.mh * 0.6, G.t, 0.9);
-  // string light bulbs
-  for (let i = 0; i < 9; i++) {
-    const t = (i + 0.5) / 9;
-    const x = lerp(-20, 410, t);
-    const y = (1 - t) * (1 - t) * 70 + 2 * (1 - t) * t * 120 + t * t * 66 + 6;
-    const f = 0.75 + Math.sin(G.t * 2 + i * 1.7) * 0.15;
-    const g = c.createRadialGradient(x, y, 1, x, y, 22);
-    g.addColorStop(0, `rgba(255,232,160,${0.7 * f})`); g.addColorStop(1, "rgba(255,232,160,0)");
-    c.fillStyle = g; circ(c, x, y, 22); c.fill();
-    c.fillStyle = "#FFF2C4"; c.strokeStyle = PAL.outline; c.lineWidth = 1.5; ell(c, x, y, 5, 6.5); c.fill(); c.stroke();
-  }
+  const L = G.L, O = L.oven, B = L.bgShop;
+  c.save(); c.globalCompositeOperation = "lighter";
+  drawGlow(c, O.x, O.y, O.r * 1.5, 0.3 + Math.sin(G.t * 9) * 0.05 + Math.sin(G.t * 15.7) * 0.04, "236,150,90");
+  BG.shop.lamps.forEach(([x, y], i) => drawGlow(c, B.toX(x), B.toY(y), 70 * B.k * 1.6, 0.2 + Math.sin(G.t * 1.3 + i) * 0.04));
+  BG.shop.bulbs.forEach(([x, y], i) => drawGlow(c, B.toX(x), B.toY(y), 15, 0.35 + Math.sin(G.t * 2 + i * 1.7) * 0.22));
+  c.restore();
+  drawFire(c, O.x, O.y + O.r * 0.35, O.r * 0.35, O.r * 0.55, G.t, 0.55);
   if (G.cust && G.scene !== "title") drawDuckS(c, G.cust);
 }
 
@@ -1234,17 +1276,17 @@ function render() {
     drawCounterLayer();
     drawDuckS(ctx, G.chef);
   } else if (sc === "order" || sc === "serve") {
-    S.draw(ctx);
-    drawCounterLayer();
+    // Fix v3: no bg-shop-front occlusion here — the customer stands in front of the counter, fully visible.
     if (sc === "serve") {
-      const L = G.L;
+      const L = G.L, k = 0.62, x = SERVE_PLATE_X, y = L.counterY - 6;
       pizzaRender();
       ctx.save();
-      ctx.fillStyle = "rgba(90,40,20,.25)"; ell(ctx, L.px, L.counterY + 14, L.R * 0.95, L.R * 0.3); ctx.fill();
-      ctx.fillStyle = "#E3B57E"; ctx.strokeStyle = PAL.outline; ctx.lineWidth = 3; ell(ctx, L.px, L.counterY + 6, L.R * 0.92, L.R * 0.92 * 0.42); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "rgba(90,40,20,.25)"; ell(ctx, x, y + 10, L.R * 0.95 * k / 0.78, L.R * 0.3 * k / 0.78); ctx.fill();
+      ctx.fillStyle = "#DDB689"; ctx.strokeStyle = "rgba(107,62,42,.75)"; ctx.lineWidth = 3; ell(ctx, x, y + 4, L.R * 0.92 * k / 0.78, L.R * 0.92 * 0.42 * k / 0.78); ctx.fill(); ctx.stroke();
       ctx.restore();
-      drawSliced(ctx, L.px, L.counterY + 2, 0.78, 0.42);
+      drawSliced(ctx, x, y, k, 0.42);
     }
+    S.draw(ctx);
     drawDuckS(ctx, G.chef);
   } else if (S && S.draw) S.draw(ctx);
   drawParts(ctx);
@@ -1309,7 +1351,7 @@ function wireUI() {
   $("#set-vol").addEventListener("input", (e) => { save.vol = e.target.value / 100; persist(); audio.setVolume(save.vol); audio.plink(); });
   $("#set-vib").addEventListener("change", (e) => { save.haptics = e.target.checked; persist(); buzz(20); });
   if (!canVibrate) { $("#row-vib").classList.add("hide"); }
-  $("#set-note").textContent = `${GAME_TITLE} ${SUBTITLE} · art drawn in code`;
+  $("#set-note").textContent = `${GAME_TITLE} ${SUBTITLE} · hand-drawn style art (AI concept-grade)`;
   $("#settings").addEventListener("pointerdown", (e) => { if (e.target.id === "settings") show("#settings", false); });
 }
 
@@ -1330,6 +1372,18 @@ function exposeHook() {
   window.__game = {
     get scene() { return G.scene; },
     get busy() { return !!G.trans; },
+    // Fix v3 QA: order-scene geometry in client px (bubble incl. tail, customer head/feet, chef box)
+    layout() {
+      const d = G.cust, ch = G.chef, b = $("#bubble").getBoundingClientRect();
+      const w = (im, h) => (im.width / im.height) * h;
+      const bs = parseFloat($("#bubble").style.scale) || 1;
+      return {
+        bubbleTailBottom: Math.round(b.bottom + 15 * bs * G.s), headTop: Math.round(toClient(0, d.y - duckH(d)).y),
+        feet: Math.round(toClient(0, d.y).y), custLeft: Math.round(toClient(d.x - w(duckImg(d), duckH(d)) / 2, 0).x),
+        chefRight: Math.round(toClient(ch.x + w(IMG.chef, duckH(ch)) / 2, 0).x), chefTop: Math.round(toClient(0, ch.y - duckH(ch)).y),
+        bubbleScale: bs, custScale: +d.scale.toFixed(2),
+      };
+    },
     state() {
       const P = G.pizza;
       return {
@@ -1351,7 +1405,7 @@ function exposeHook() {
         trays: L.trays.map((t) => ({ type: t.type, ...toClient(t.x, t.y) })),
         peel: toClient(L.px, G.ov ? G.ov.y : L.peelY),
         oven: toClient(L.px, L.ovenBase - L.ovenC.mh * 0.5),
-        customer: G.cust ? toClient(G.cust.x, G.cust.y - 150) : null,
+        customer: G.cust ? toClient(G.cust.x, G.cust.y - duckH(G.cust) * 0.7) : null,
       };
     },
     // Debug helper (not used by the gesture test): finish the current step instantly.
@@ -1361,10 +1415,14 @@ function exposeHook() {
 }
 
 // ── boot ───────────────────────────────────────────────────
-export function boot() {
+export async function boot() {
   document.title = `${GAME_TITLE} ${SUBTITLE}`;
-  TRAY_ORDER.forEach((t) => { G.toppingIcons[t] = iconURL(t); });
   lockGestures();
+  exposeHook();
+  // preload every image behind a small loading card (no layout jank: nothing draws until all are decoded)
+  const fill = $("#load-fill");
+  await preload((p) => { fill.style.width = Math.round(p * 100) + "%"; });
+  TRAY_ORDER.forEach((t) => { G.toppingIcons[t] = imgURL("top-" + t); });
   wireUI();
   resize();
   window.addEventListener("resize", resize);
@@ -1375,7 +1433,7 @@ export function boot() {
   ["pointerdown", "touchend", "click"].forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
   applySettings();
   setCoins();
-  exposeHook();
   enterScene("title");
+  const ld = $("#loading"); ld.classList.add("out"); setTimeout(() => ld.remove(), 400);
   requestAnimationFrame(frame);
 }
