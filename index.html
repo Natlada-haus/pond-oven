@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#D9876A">
+<meta name="format-detection" content="telephone=no">
+<title>Pond Oven (prototype)</title>
+<link rel="preload" href="assets/fonts/Mitr-Medium.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="safe-probe"></div>
+
+<div id="stage">
+  <!-- HUD -->
+  <div id="hud">
+    <div id="order" class="panel hide"><canvas id="face" width="132" height="132"></canvas><div class="o-txt"><div class="o-name" id="o-name"></div><div class="o-chips" id="o-chips"></div></div></div>
+    <div class="hud-r">
+      <div id="coins" class="pill"><i class="coin"></i><span id="coin-n">0</span></div>
+      <button id="btn-gear" class="btn round cream" aria-label="settings">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path fill="#6B3E2A" d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.9-.1-1.5 1.8-1.5-1.9-3.3-2.2.8a7.7 7.7 0 0 0-1.3-.8l-.4-2.3H12.3l-.4 2.3c-.5.2-.9.5-1.3.8l-2.2-.8-1.9 3.3L8.3 12l-.1 1.5-1.8 1.5 1.9 3.3 2.2-.8c.4.3.8.6 1.3.8l.4 2.3h3.8l.4-2.3c.5-.2.9-.5 1.3-.8l2.2.8 1.9-3.3-1.8-1.5Z" transform="translate(-2.2 -1)"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="instr" class="panel hide"><div class="dots" id="dots"></div><div class="i-th" id="i-th"></div><div class="i-en" id="i-en"></div></div>
+
+  <div id="tray-labels" class="hide"></div>
+
+  <div id="bottom" class="hide">
+    <div class="prog"><div class="bar"><i id="bar-fill"></i></div><span id="pct">0%</span></div>
+    <button id="btn-done" class="btn mint">เสร็จแล้ว<small>Done</small></button>
+  </div>
+  <button id="btn-pull" class="btn coral big hide">เอาออก!<small>Take out!</small></button>
+
+  <!-- Title -->
+  <div id="title-ui" class="hide">
+    <div class="logo">
+      <div class="logo-panel">
+        <div class="ribbon"><span id="t-title"></span></div>
+        <div class="t-th" id="t-th"></div>
+        <div class="t-sub" id="t-sub"></div>
+      </div>
+    </div>
+    <button id="btn-start" class="btn mint big">เริ่มเลย!<small>Start</small></button>
+    <button id="btn-sound" class="btn round cream" aria-label="sound">
+      <svg id="ico-snd" viewBox="0 0 24 24" width="26" height="26"><path fill="#6B3E2A" d="M4 9h4l5-4v14l-5-4H4z"/><path id="snd-waves" fill="none" stroke="#6B3E2A" stroke-width="2" stroke-linecap="round" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path id="snd-x" fill="none" stroke="#C8432F" stroke-width="2.4" stroke-linecap="round" d="M16 9l5 6M21 9l-5 6" style="display:none"/></svg>
+    </button>
+    <div class="t-hint">แตะเชฟเป็ดได้นะ ♥<small>tap the chef!</small></div>
+  </div>
+
+  <!-- Order bubble -->
+  <div id="bubble" class="bubble hide">
+    <div class="b-who"><b id="b-name"></b><span id="b-role"></span></div>
+    <div class="b-line" id="b-line"></div>
+    <div class="b-line-en" id="b-line-en"></div>
+    <div class="recipe-card">
+      <div class="rc-title"><span id="rc-th"></span><small id="rc-en"></small></div>
+      <div class="rc-items" id="rc-items"></div>
+    </div>
+  </div>
+  <button id="btn-take" class="btn mint big hide">ทำเลย!<small>Let's cook!</small></button>
+
+  <!-- Result popup (reference style) -->
+  <div id="result" class="hide">
+    <div class="r-bubble">
+      <div class="r-ribbon"><span id="r-rib"></span><small id="r-rib-en"></small></div>
+      <div class="r-line" id="r-line"></div>
+      <div class="r-name" id="r-name"></div>
+    </div>
+    <div class="xp-badge" id="r-xp">+0 XP</div>
+    <div class="r-bottom">
+      <div class="stars" id="r-stars"></div>
+      <div class="r-score" id="r-score"></div>
+      <div class="r-break" id="r-break"></div>
+    </div>
+    <div class="r-coins" id="r-coins"></div>
+    <button id="btn-next" class="btn mint big">ต่อไป<small>Next</small></button>
+  </div>
+
+  <div id="toast" class="hide"><span id="toast-th"></span><small id="toast-en"></small></div>
+
+  <!-- Settings -->
+  <div id="settings" class="hide">
+    <div class="set-panel">
+      <div class="set-ribbon">ตั้งค่า<small>Settings</small></div>
+      <label class="row"><span>เสียง<small>Sound</small></span><input type="checkbox" id="set-sound"><i class="tog"></i></label>
+      <label class="row"><span>เพลง<small>Music</small></span><input type="checkbox" id="set-music"><i class="tog"></i></label>
+      <div class="row"><span>ความดัง<small>Volume</small></span><input type="range" id="set-vol" min="0" max="100" step="1"></div>
+      <label class="row" id="row-vib"><span>สั่น<small>Vibrate</small></span><input type="checkbox" id="set-vib"><i class="tog"></i></label>
+      <button id="btn-home" class="btn cream">กลับหน้าแรก<small>Title screen</small></button>
+      <button id="btn-close" class="btn mint">ตกลง<small>OK</small></button>
+      <div class="set-note" id="set-note"></div>
+    </div>
+  </div>
+</div>
+
+<div id="rotate" class="hide"><div class="rot-card"><div class="rot-ico"></div><div>กรุณาหมุนจอเป็นแนวตั้งนะ</div><small>Please rotate to portrait</small></div></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

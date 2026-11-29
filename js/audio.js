@@ -1,0 +1,229 @@
+// Tiny WebAudio synth: every sound is generated, no audio files.
+// Soft, cute, never harsh: low volumes, gentle envelopes, lowpassed.
+
+export class Audio {
+  constructor() {
+    this.ctx = null;
+    this.volume = 0.45;
+    this.muted = false;
+    this.musicOn = true;
+    this._musicTimer = null;
+    this._fire = null;
+    this._last = {};
+  }
+
+  get ready() { return !!this.ctx && this.ctx.state === "running"; }
+
+  unlock() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!this.ctx) {
+      try { this.ctx = new AC(); } catch (e) { this.ctx = null; return; }
+      const c = this.ctx;
+      this.master = c.createGain();
+      this.comp = c.createDynamicsCompressor();
+      this.comp.threshold.value = -18; this.comp.ratio.value = 3;
+      this.soft = c.createBiquadFilter();
+      this.soft.type = "lowpass"; this.soft.frequency.value = 6500;
+      this.master.connect(this.soft); this.soft.connect(this.comp); this.comp.connect(c.destination);
+      this.sfx = c.createGain(); this.sfx.connect(this.master);
+      this.mus = c.createGain(); this.mus.gain.value = 0.55; this.mus.connect(this.master);
+      // white-noise buffer reused by all noisy sounds
+      const len = c.sampleRate;
+      this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      // iOS: play a silent buffer inside the gesture
+      const s = c.createBufferSource();
+      s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0);
+      this.applyVolume();
+      document.addEventListener("visibilitychange", () => {
+        if (!this.ctx) return;
+        if (document.hidden) this.ctx.suspend().catch(() => {});
+        else this.ctx.resume().catch(() => {});
+      });
+    }
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    if (this.musicOn) this.startMusic();
+  }
+
+  applyVolume() {
+    if (!this.ctx) return;
+    const v = this.muted ? 0 : this.volume * 0.9;
+    this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+  }
+  setVolume(v) { this.volume = v; this.applyVolume(); }
+  setMuted(m) { this.muted = m; this.applyVolume(); }
+  setMusic(on) { this.musicOn = on; if (on) this.startMusic(); else this.stopMusic(); }
+
+  _ok(name, gap = 0) {
+    if (!this.ctx || this.muted) return false;
+    if (gap) {
+      const now = performance.now();
+      if (this._last[name] && now - this._last[name] < gap) return false;
+      this._last[name] = now;
+    }
+    return true;
+  }
+
+  _tone({ type = "sine", f0 = 440, f1 = null, dur = 0.2, vol = 0.3, attack = 0.005, delay = 0, bus = null, curve = "exp" }) {
+    const c = this.ctx, t = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    if (curve === "exp") g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    else g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(bus || this.sfx);
+    o.start(t); o.stop(t + dur + 0.05);
+    return o;
+  }
+
+  _noise({ dur = 0.2, vol = 0.2, type = "bandpass", f0 = 1000, f1 = null, q = 1, delay = 0, attack = 0.01 }) {
+    const c = this.ctx, t = c.currentTime + delay;
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf;
+    s.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = c.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.sfx);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+  }
+
+  // ── SFX ──
+  tap() { if (!this._ok("tap", 40)) return; this._tone({ type: "sine", f0: 880, f1: 660, dur: 0.07, vol: 0.18 }); }
+  pop(p = 1) {
+    if (!this._ok("pop", 25)) return;
+    this._tone({ type: "sine", f0: 620 * p, f1: 200 * p, dur: 0.11, vol: 0.32 });
+    this._tone({ type: "triangle", f0: 1300 * p, f1: 900 * p, dur: 0.05, vol: 0.06 });
+  }
+  plink(p = 1) {
+    if (!this._ok("plink", 30)) return;
+    this._tone({ type: "triangle", f0: 1250 * p, f1: 1180 * p, dur: 0.22, vol: 0.16 });
+    this._tone({ type: "sine", f0: 2500 * p, dur: 0.12, vol: 0.05 });
+  }
+  squish(p = 1) {
+    if (!this._ok("squish", 70)) return;
+    this._tone({ type: "sine", f0: 210 * p, f1: 130 * p, dur: 0.14, vol: 0.28, attack: 0.02 });
+    this._noise({ dur: 0.1, vol: 0.05, type: "lowpass", f0: 700 });
+  }
+  swish() {
+    if (!this._ok("swish", 110)) return;
+    this._noise({ dur: 0.2, vol: 0.12, type: "bandpass", f0: 700, f1: 1500, q: 1.4, attack: 0.05 });
+  }
+  sprinkle() {
+    if (!this._ok("sprinkle", 60)) return;
+    for (let i = 0; i < 3; i++)
+      this._tone({ type: "sine", f0: 2200 + Math.random() * 1400, dur: 0.05, vol: 0.035, delay: i * 0.018 });
+  }
+  whoosh() { if (!this._ok("whoosh", 150)) return; this._noise({ dur: 0.4, vol: 0.18, f0: 300, f1: 1400, q: 0.9, attack: 0.08 }); }
+  thud() { if (!this._ok("thud", 80)) return; this._tone({ type: "sine", f0: 160, f1: 70, dur: 0.2, vol: 0.35 }); }
+  chop() {
+    if (!this._ok("chop", 80)) return;
+    this._noise({ dur: 0.08, vol: 0.18, type: "highpass", f0: 2500 });
+    this._tone({ type: "sine", f0: 240, f1: 90, dur: 0.12, vol: 0.25 });
+  }
+  crackle() {
+    if (!this._ok("crackle", 30)) return;
+    this._noise({ dur: 0.025 + Math.random() * 0.03, vol: 0.05 + Math.random() * 0.06, type: "highpass", f0: 1800 + Math.random() * 2000, attack: 0.002 });
+  }
+  ding() {
+    if (!this._ok("ding", 100)) return;
+    this._tone({ type: "sine", f0: 1318.5, dur: 1.3, vol: 0.22 });
+    this._tone({ type: "sine", f0: 1975.5, dur: 0.9, vol: 0.09, delay: 0.002 });
+    this._tone({ type: "sine", f0: 2637, dur: 0.5, vol: 0.04 });
+  }
+  coin(i = 0) {
+    if (!this._ok("coin" + (i % 4), 40)) return;
+    const d = i * 0.07;
+    this._tone({ type: "triangle", f0: 988, dur: 0.08, vol: 0.12, delay: d });
+    this._tone({ type: "triangle", f0: 1319, dur: 0.22, vol: 0.12, delay: d + 0.07 });
+  }
+  star(i = 0) {
+    if (!this._ok("star" + i)) return;
+    const notes = [784, 988, 1175];
+    this._tone({ type: "triangle", f0: notes[i % 3], dur: 0.35, vol: 0.16 });
+    this._tone({ type: "sine", f0: notes[i % 3] * 2, dur: 0.25, vol: 0.05 });
+  }
+  fanfare(good = true) {
+    if (!this._ok("fanfare", 500)) return;
+    const seq = good ? [523, 659, 784, 1047] : [523, 587, 659];
+    seq.forEach((f, i) => {
+      this._tone({ type: "triangle", f0: f, dur: 0.4, vol: 0.13, delay: i * 0.11 });
+      this._tone({ type: "sine", f0: f / 2, dur: 0.4, vol: 0.06, delay: i * 0.11 });
+    });
+  }
+  error() { if (!this._ok("err", 120)) return; this._tone({ type: "triangle", f0: 330, f1: 260, dur: 0.18, vol: 0.12 }); }
+
+  // Gentle formant "quack": soft sawtooth through two vowel formants + lowpass.
+  quack(pitch = 1, happy = true) {
+    if (!this._ok("quack", 160)) return;
+    const n = happy ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const c = this.ctx, t = c.currentTime + k * 0.2;
+      const o = c.createOscillator(); o.type = "sawtooth";
+      const base = 300 * pitch * (k ? 1.08 : 1);
+      o.frequency.setValueAtTime(base * 1.15, t);
+      o.frequency.exponentialRampToValueAtTime(base * 0.82, t + 0.17);
+      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2300;
+      const f1 = c.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 850; f1.Q.value = 5;
+      const f2 = c.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 1550; f2.Q.value = 6;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.55, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(lp); lp.connect(f1); lp.connect(f2); f1.connect(g); f2.connect(g); g.connect(this.sfx);
+      o.start(t); o.stop(t + 0.25);
+    }
+  }
+
+  // Oven: low warm rumble while baking
+  fireStart() {
+    if (!this.ctx || this._fire) return;
+    const c = this.ctx;
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 320;
+    const g = c.createGain(); g.gain.value = 0.0001;
+    g.gain.linearRampToValueAtTime(0.12, c.currentTime + 0.6);
+    s.connect(f); f.connect(g); g.connect(this.sfx); s.start();
+    this._fire = { s, g };
+  }
+  fireStop() {
+    if (!this._fire || !this.ctx) return;
+    const { s, g } = this._fire; const t = this.ctx.currentTime;
+    g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.15);
+    s.stop(t + 0.8); this._fire = null;
+  }
+
+  // Quiet music-box loop (look-ahead scheduler)
+  startMusic() {
+    if (!this.ctx || this._musicTimer) return;
+    const chords = [
+      [261.6, 329.6, 392.0, 493.9], [220.0, 261.6, 329.6, 392.0],
+      [174.6, 220.0, 261.6, 329.6], [196.0, 246.9, 293.7, 349.2],
+    ];
+    const pattern = [0, 2, 1, 3, 2, 1, 3, 2];
+    const step = 60 / 92 / 2;
+    let next = this.ctx.currentTime + 0.1, i = 0;
+    const tick = () => {
+      if (!this.ctx) return;
+      while (next < this.ctx.currentTime + 0.4) {
+        const ch = chords[Math.floor(i / 8) % 4];
+        const f = ch[pattern[i % 8]] * 2;
+        const delay = next - this.ctx.currentTime;
+        this._tone({ type: "triangle", f0: f, dur: 0.9, vol: 0.045, delay: Math.max(0, delay), bus: this.mus, attack: 0.01 });
+        if (i % 8 === 0) this._tone({ type: "sine", f0: ch[0] / 2, dur: 2.4, vol: 0.05, delay: Math.max(0, delay), bus: this.mus, attack: 0.05 });
+        next += step; i++;
+      }
+    };
+    this._musicTimer = setInterval(tick, 120);
+    tick();
+  }
+  stopMusic() { clearInterval(this._musicTimer); this._musicTimer = null; }
+}
