@@ -695,3 +695,5 @@ body.rm .btn.pop, body.rm #de-stamp.drop, body.rm .kg-seal { animation: fadeIn .
 /* v5c: small notes always sit above the card that opened them (demo note over the unlock card / settings) */
 #demo, #thanks { z-index: 45; }
 #king { z-index: 41; }
+.bn-seal.got b { font-size: 13px; }
+.bn-seal.got span { font-size: 10px; }
