@@ -31,7 +31,11 @@ export const RECIPES = {
   shrimppine: { th: "กุ้งสับปะรด",     en: "Shrimp & Pineapple", need: { shrimp: 4, pineapple: 4, onion: 3 } },
   seafood:    { th: "ทะเลรวม",         en: "Seafood Sail",     need: { shrimp: 5, olive: 3, onion: 3, basil: 2 } },
   shrimpbasil:{ th: "กุ้งโหระพา",      en: "Shrimp Basil",     need: { shrimp: 5, basil: 4, chili: 2 } },
+  // v5b festival recipes (only appear when that star-unlocked corner is switched on; base toppings only)
+  krathong:   { th: "กระทงริมบึง",     en: "Krathong Special", need: { corn: 5, basil: 4, pepper: 3 }, festival: "lantern" },
+  winter:     { th: "อุ่นใจหน้าหนาว",   en: "Winter Warmer",    need: { mushroom: 5, corn: 4, tomato: 3 }, festival: "winter" },
 };
+export const BASE_RECIPES = Object.keys(RECIPES).filter((k) => !RECIPES[k].festival);
 
 // Voices: na = warm farmer (…จ้า), sali = granny (หลานจ๋า), klah = knight (ข้า/เจ้า), mali = sweet princess (…ค่ะ),
 // foo = mysterious wizard (ฮึ ฮึ), hoi = cheerful sea captain (ฮอย!). face = head crop [cx, cy, size] on the sprite.
@@ -182,7 +186,7 @@ export function dayDef(n) {
   const base = DAY_LIST[Math.min(n, DAY_COUNT) - 1];
   const d = { ...base, n };
   if (!d.tops) d.tops = TOP_ORDER.slice();
-  if (!d.recipes) d.recipes = Object.keys(RECIPES);
+  if (!d.recipes) d.recipes = BASE_RECIPES.slice();
   if (n > DAY_COUNT) { d.th = `วันพิเศษ ${n}`; d.en = `Bonus day ${n}`; d.story = ["ร้านเราขายดีทุกวันเลย! มาทำพิซซ่ากันต่อ", "Business is booming. Keep cooking!"]; d.fixed = null; d.intro = null; d.firstReq = null; }
   d.orders = d.fixed ? d.fixed.length : d.orders;
   return d;
@@ -217,7 +221,7 @@ function buildOrder(d, cust, recipe, reqs, R) {
 }
 
 /** Orders for day n (deterministic per day → a retry replays the same customers). */
-export function dayOrders(n) {
+export function dayOrders(n, festival = null) {
   const d = dayDef(n), R = rng(n * 7919 + 13);
   if (d.fixed) return d.fixed.map(([c, rec, reqs]) => buildOrder(d, c, rec, (reqs || []).map((q) => ({ ...q })), R));
   const out = [];
@@ -243,6 +247,9 @@ export function dayOrders(n) {
     }
     out.push(buildOrder(d, cust, recipe, reqs, R));
   }
+  // v5b: an active festival corner swaps the day's last order for the festival recipe
+  const fr = festival && Object.keys(RECIPES).find((k) => RECIPES[k].festival === festival);
+  if (fr && out.length > 1) { const o = out[out.length - 1]; out[out.length - 1] = buildOrder(d, o.cust, fr, [], R); out[out.length - 1].festival = true; }
   return out;
 }
 
@@ -270,3 +277,49 @@ export const DECOR_POS = {
   "decor-painting": { x: 472, y: 392, h: 150 },
   "decor-stool": { x: 250, y: 1080, h: 190 },
 };
+
+// ── v5b: Easy / Challenge ──────────────────────────────────
+// Easy = the relaxed v5 tuning. Challenge narrows the perfect-bake zone much more as days get harder and
+// tightens dough / sauce / cheese / slice tolerances, so a good player won't get 98 every time on later days.
+export const MODES = {
+  easy:      { th: "ง่าย", en: "Easy" },
+  challenge: { th: "ท้าทาย", en: "Challenge" },
+};
+/** difficulty knobs for day definition d in mode m */
+export function difficulty(d, m) {
+  const p = Math.min(1, (Math.min(d.n, 12) - 1) / 11); // 0 on day 1 → 1 on day 12+
+  const [lo, hi] = d.bake;
+  if (m !== "challenge") {
+    return { bake: [lo, hi], tol: d.tol, bakeUnder: 0.6, bakeOver: 0.5, sauceNeed: 0.9, spill: 0.2, cheeseNeed: 0.85, covK: 0.82, sliceEven: 1.6, sliceCentre: 1.5, sliceW: [0.55, 0.45, 0.8, 0.2], coinK: 1 };
+  }
+  const c = (lo + hi) / 2, w = (hi - lo) * (0.7 - 0.42 * p); // zone width ×0.70 on day 1 → ×0.28 on day 12
+  return {
+    bake: [+(c - w / 2).toFixed(3), +(c + w / 2).toFixed(3)], tol: d.tol * (0.75 - 0.4 * p),
+    bakeUnder: 0.32 - 0.12 * p, bakeOver: 0.26 - 0.1 * p, // steeper fall-off outside the zone
+    sauceNeed: 0.95, spill: 0.45, cheeseNeed: 0.93, covK: 0.86,
+    sliceEven: 2.4 + 1.6 * p, sliceCentre: 2.5 + 1.5 * p, sliceW: [0.35, 0.65, 0.65, 0.35], coinK: 1.25,
+  };
+}
+
+// ── v5b: daily goal (one small goal per real calendar day, rotates by date) ──
+// stat = what serve() counts; minDay = only offered once that day is unlocked
+export const DAILY_GOALS = [
+  { id: "serve3",   n: 3, coins: 20, stat: "served",  th: "เสิร์ฟพิซซ่า 3 ถาด", en: "Serve 3 pizzas" },
+  { id: "bake3",    n: 3, coins: 25, stat: "perfectBake", th: "อบสุกพอดี 3 ถาด", en: "3 perfect bakes" },
+  { id: "star2",    n: 2, coins: 30, stat: "threeStar", th: "ได้ 3 ดาว 2 ถาด", en: "Get 3★ on 2 pizzas" },
+  { id: "dough3",   n: 3, coins: 20, stat: "perfectDough", th: "แป้งสวยเป๊ะ 3 ถาด", en: "3 perfect doughs" },
+  { id: "happy3",   n: 3, coins: 25, stat: "happy", th: "ให้ลูกค้ายิ้ม 3 ถาด", en: "Make 3 customers happy" },
+  { id: "exact3",   n: 3, coins: 25, stat: "exact", th: "ท็อปปิ้งครบเป๊ะ 3 ถาด", en: "3 pizzas with exact toppings" },
+  { id: "six3",     n: 3, coins: 30, stat: "six", minDay: 3, th: "เสิร์ฟพิซซ่าหั่น 6 ชิ้น 3 ถาด", en: "Serve 3 pizzas cut into 6 (as asked)" },
+];
+export function dailyGoalFor(dateStr, unlocked) {
+  const pool = DAILY_GOALS.filter((g) => !g.minDay || unlocked >= g.minDay);
+  let h = 7; for (const ch of dateStr) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return pool[h % pool.length];
+}
+
+// ── v5b: star-unlocked corners / festivals (free, unlocked by total stars) ──
+export const CORNERS = [
+  { id: "lantern", stars: 6, th: "มุมโคมลอย", en: "Lantern corner", sub: "เทศกาลลอยกระทง · สูตรพิเศษ “กระทงริมบึง”", subEn: "Loy Krathong lanterns + festival recipe", tint: "rgba(255,170,90,0.16)" },
+  { id: "winter", stars: 15, th: "มุมหน้าหนาว", en: "Winter corner", sub: "หิมะโปรยในร้าน · สูตรพิเศษ “อุ่นใจหน้าหนาว”", subEn: "Snowy shop + festival recipe", tint: "rgba(150,190,255,0.16)" },
+];

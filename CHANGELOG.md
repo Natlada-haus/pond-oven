@@ -52,3 +52,27 @@ Web prototype (static HTML/JS/canvas, no build step), live at https://natlada-ha
   - Game data (days, recipes, requests, prices) is in `js/content.js` and `js/config.js`.
   - Saves use the localStorage key `STORAGE_KEY` in config.
   - Art is in `assets/img/*.webp`.
+
+## v5b, 30 Nov 2026: tutorial, Easy/Challenge, daily goal, star corners
+Why: playtesters found v5 too easy (a good player scored 98 every time) and new players missed the press-and-hold cheese step.
+- **First-play tutorial:** each step is shown once with an animated finger (Thai + small English). The cheese step shows press-and-hold clearly. Players can skip it, and it can be replayed from Settings. Existing v5 saves don't see it automatically.
+- **Chef Pang's opening line:** a speech bubble on the title screen with a gentle quack. Tapping him cycles through his lines.
+- **Easy / Challenge modes:** the toggle is on the Day map and in Settings. In Challenge the perfect-bake zone narrows across the days (Day 12 is about ¼ as wide as Easy), scoring is stricter and coins are ×1.25. In a simulated good-player check, Challenge Day 12 averaged 90 (best 93) and Easy averaged 97.
+- **Daily goal:** one goal per calendar day from a rotation of 7, worth 20–30 coins.
+- **Retry button:** "ลองใหม่ให้ดีขึ้น" appears after 0–2 stars and replays the same order.
+- **Star corners (shop tab "มุมพิเศษ"):**
+  - Lantern corner (6★): garland and tint, plus the festival recipe "กระทงริมบึง".
+  - Winter corner (15★): snow, plus the recipe "อุ่นใจหน้าหนาว".
+- **Fix:** the "แชร์รูป" share image is now built before the tap, so sharing no longer silently does nothing.
+- **Deferred to the next round:** clean-photo mode, replay clip, in-shop photo mode.
+- **Known gaps:**
+  - Not yet tested on a real phone or in Safari.
+  - About 42–45 fps in headless testing with the festival on.
+  - Retrying keeps the coins from the failed attempt.
+  - The festival art is drawn in code.
+- **Next (v5c, planned):**
+  - Cookbook level select: 20 levels per book, 15 books, 300 levels in total.
+  - Memory-recall Challenge mode.
+  - Gameplay-tool coin shop and Duck Kingdom story.
+  - "เลี้ยงพิซซ่าเชฟเป็ด" tip jar (UI only).
+  - Roadmap and monetization docs are in the project folder (ROADMAP-300.md, MONETIZATION-proposal.md).

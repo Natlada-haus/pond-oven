@@ -36,6 +36,17 @@
 
   <div id="tray-labels" class="hide"></div>
 
+  <!-- v5b first-play tutorial card (the finger hint is drawn on the canvas) -->
+  <div id="tut" class="panel hide">
+    <div class="tut-rib">บทสอน<small>How to play</small></div>
+    <div class="tut-th" id="tut-th"></div>
+    <div class="tut-en" id="tut-en"></div>
+    <div class="tut-btns">
+      <button id="btn-tut-skip" class="tut-link">ข้ามบทสอน<small>Skip tutorial</small></button>
+      <button id="btn-tut-ok" class="btn mint small-btn">เข้าใจแล้ว<small>Got it</small></button>
+    </div>
+  </div>
+
   <div id="bottom" class="hide">
     <div class="prog"><div class="bar"><i id="bar-fill"></i></div><span id="pct">0%</span></div>
     <button id="btn-done" class="btn mint">เสร็จแล้ว<small>Done</small></button>
@@ -57,12 +68,18 @@
     </button>
     <button id="btn-shop-t" class="btn cream shop-btn">ร้านของแต่ง<small>Shop</small></button>
     <div class="t-hint">แตะเชฟเป็ดได้นะ ♥<small>tap the chef!</small></div>
+    <div id="chef-say" class="hide"><b>เชฟปัง</b><span id="chef-th"></span><small id="chef-en"></small></div>
   </div>
 
   <!-- Day map -->
   <div id="map" class="hide">
     <div class="map-panel panel">
       <div class="set-ribbon">เลือกวัน<small>Days</small></div>
+      <div class="map-head">
+        <div class="mode-tog"><button class="mt" data-m="easy">ง่าย<small>Easy</small></button><button class="mt" data-m="challenge">ท้าทาย<small>Challenge</small></button></div>
+        <div class="mode-note"></div>
+        <div id="map-daily"></div>
+      </div>
       <div class="map-list scroll" id="map-list"></div>
     </div>
     <button id="btn-map-home" class="btn cream map-home">หน้าแรก<small>Title</small></button>
@@ -107,6 +124,7 @@
     </div>
     <div class="xp-badge" id="r-xp"></div>
     <div class="r-bottom">
+      <button id="btn-retry" class="btn cream retry-btn hide"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4" fill="none" stroke="#6B3E2A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>ลองใหม่ให้ดีขึ้น<small>Try again for more stars</small></span></button>
       <div class="stars" id="r-stars"></div>
       <div class="r-score" id="r-score"></div>
       <div class="r-break" id="r-break"></div>
@@ -125,6 +143,7 @@
       <div class="de-list" id="de-list"></div>
       <div class="de-coins" id="de-coins"></div>
       <div class="de-new" id="de-new"></div>
+      <div id="de-daily"></div>
     </div>
     <div class="de-btns">
       <button id="btn-de-map" class="btn cream">แผนที่<small>Days</small></button>
@@ -138,9 +157,10 @@
     <div class="shop-panel panel">
       <div class="set-ribbon">ร้านของแต่ง<small>Shop</small></div>
       <div class="shop-tabs" id="shop-tabs">
-        <button class="tab on" data-k="hat">หมวกเชฟ<small>Hats</small></button>
+        <button class="tab on" data-k="hat">หมวก<small>Hats</small></button>
         <button class="tab" data-k="plate">จาน<small>Plates</small></button>
         <button class="tab" data-k="decor">แต่งร้าน<small>Decor</small></button>
+        <button class="tab" data-k="corner">มุมพิเศษ<small>Corners ★</small></button>
       </div>
       <div class="shop-grid scroll" id="shop-grid"></div>
     </div>
@@ -157,7 +177,10 @@
     <label class="row"><span>เสียง<small>Sound</small></span><input type="checkbox" id="set-sound"><i class="tog"></i></label>
     <label class="row"><span>เพลง<small>Music</small></span><input type="checkbox" id="set-music"><i class="tog"></i></label>
     <div class="row"><span>ความดัง<small>Volume</small></span><input type="range" id="set-vol" min="0" max="100" step="1"></div>
+    <div class="row mode-row"><span>โหมด<small>Mode</small></span><div class="mode-tog"><button class="mt" data-m="easy">ง่าย<small>Easy</small></button><button class="mt" data-m="challenge">ท้าทาย<small>Challenge</small></button></div></div>
+    <div class="set-mini" id="mode-set-note"></div>
     <label class="row" id="row-vib"><span>สั่น<small>Vibrate</small></span><input type="checkbox" id="set-vib"><i class="tog"></i></label>
+    <button id="btn-tut-replay" class="btn cream">ดูบทสอนอีกครั้ง<small>Replay tutorial</small></button>
     <button id="btn-tomap" class="btn cream">กลับแผนที่<small>Day map</small></button>
     <button id="btn-home" class="btn cream">กลับหน้าแรก<small>Title screen</small></button>
     <button id="btn-close" class="btn mint">ตกลง<small>OK</small></button>
