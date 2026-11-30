@@ -587,7 +587,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 .qb.prog { font-family: var(--en); text-align: center; background: none; border: 0; }
 .q-chest { display: flex; align-items: center; gap: 8px; margin-top: 8px; background: var(--grain), #FBEACB; border: 2px dashed var(--line-s); border-radius: 14px; padding: 5px 8px; text-align: left; }
 .q-chest > img { width: 44px; height: 44px; object-fit: contain; }
-.q-chest > span { flex: 1; } .q-chest b { display: block; font-size: 14px; line-height: 1.4; }
+.q-chest .qc-t { flex: 1; min-width: 0; } .q-chest .qb.prog { min-width: 44px; } .q-chest b { display: block; font-size: 14px; line-height: 1.4; }
 .q-chest small { display: flex; align-items: center; gap: 3px; font-size: 11px; } .q-chest small img { width: 14px; height: 14px; }
 .q-foot { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: #7a5a48; }
 .q-foot small { font-size: 9.5px; }
@@ -645,3 +645,53 @@ body.rm .btn.pop, body.rm #de-stamp.drop, body.rm .kg-seal { animation: fadeIn .
 #order { max-width: 214px; }
 #coins.pill { min-width: 94px; height: 54px; padding: 15px 12px 0 10px; font-size: 17px; }
 #timer { position: absolute; top: 54px; right: 56px; }
+
+/* v5c push2: hand-drawn jade plank CTA (Codex btn-cook.webp: painted jade wood, leaf top-left) replaces the flat green pill.
+   9-slice border-image so the leaf and rounded ends keep their shape at any width. */
+.btn.mint, .btn.jade {
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+  border-style: solid; border-color: transparent;
+  border-image: url("../assets/img/ui/btn-cook.webp") 100 60 50 175 fill / 22px 13px 11px 38px / 0 stretch;
+  color: #fff; font-weight: 700; min-height: 48px; padding: 10px 24px 9px 26px;
+  text-shadow: -1.3px -1.3px 0 #0D4A40, 1.3px -1.3px 0 #0D4A40, -1.3px 1.3px 0 #0D4A40, 1.3px 1.3px 0 #0D4A40, 0 -1.6px 0 #0D4A40, 0 1.6px 0 #0D4A40, -1.6px 0 0 #0D4A40, 1.6px 0 0 #0D4A40, 0 3px 4px rgba(6,46,38,.45);
+  filter: drop-shadow(0 3px 0 rgba(20,70,58,.42)) drop-shadow(0 6px 8px rgba(40,30,15,.18));
+  transition: transform .08s ease-out, filter .08s ease-out;
+}
+.btn.mint small, .btn.jade small { color: #E9FFF7; opacity: 1; text-shadow: 0 1px 0 #0D4A40, 0 0 2px #0D4A40, 0 0 3px #0D4A40; }
+.btn.mint.press, .btn.jade.press { transform: translateY(3px) scale(.96); filter: drop-shadow(0 1px 0 rgba(20,70,58,.42)); }
+.btn.jade.big { font-size: 25px; padding: 13px 34px 12px 40px; min-width: 176px; border-image-width: 26px 15px 13px 44px; }
+#btn-take.press { transform: translateY(3px) scale(.96); }
+
+/* v5c push2: toast = drawn parchment label (Codex label.webp, 9-slice), wraps inside safe margins instead of overflowing */
+#toast {
+  width: max-content; max-width: calc(100% - 32px); white-space: normal; text-align: center;
+  background: none; border-radius: 0; box-shadow: none;
+  border-style: solid; border-color: transparent;
+  border-image: url("../assets/img/ui/label.webp") 48 44 44 44 fill / 16px 15px 15px 15px / 0 stretch;
+  padding: 10px 20px 11px; filter: drop-shadow(0 3px 0 rgba(107,62,42,.38)) drop-shadow(0 6px 10px rgba(90,40,20,.2));
+  line-break: auto; overflow-wrap: anywhere; word-break: normal;
+}
+#toast span { font-size: 21px; line-height: 1.45; text-wrap: balance; }
+#toast small { text-wrap: balance; }
+/* small green actions (shop buy/wear, decree play) share the jade plank art at a smaller slice */
+.buy.buyp, .buy.use, .qb.play {
+  background: none; border-radius: 0; box-shadow: none; border-style: solid; border-color: transparent;
+  border-image: url("../assets/img/ui/btn-cook.webp") 100 60 50 175 fill / 15px 9px 8px 26px / 0 stretch;
+  color: #fff; min-height: 44px; padding: 8px 12px 6px 16px; justify-content: center;
+  text-shadow: -1px -1px 0 #0D4A40, 1px -1px 0 #0D4A40, -1px 1px 0 #0D4A40, 1px 1px 0 #0D4A40, 0 1.4px 0 #0D4A40, 0 2px 3px rgba(6,46,38,.4);
+  filter: drop-shadow(0 2px 0 rgba(20,70,58,.4));
+}
+.buy.buyp small, .buy.use small, .qb.play small { color: #E9FFF7; opacity: 1; text-shadow: 0 1px 0 #0D4A40, 0 0 2px #0D4A40; }
+.buy.buyp.poor { filter: saturate(.35) drop-shadow(0 2px 0 rgba(20,70,58,.3)); opacity: .75; }
+.qb.play { min-height: 40px; }
+/* v5c push2: short phones (SE 375×667) — drop the title CTA a little so Chef Pang's feet land on visible floor */
+@media (max-height: 720px) { #btn-start { bottom: 10px; } #btn-sound { bottom: 20px; } }
+/* push2: chest row — title keeps one line, progress counter stays compact */
+.q-chest .qc-t { flex: 1 1 auto; min-width: 0; }
+.q-chest .qc-t b { white-space: nowrap; }
+.q-chest .qc-t small { white-space: nowrap; display: flex; align-items: center; gap: 2px; }
+.q-chest .qc-t small img { width: 14px; height: 14px; }
+.q-chest .qb.prog { flex: 0 0 auto; width: auto; min-width: 44px; border: 0; box-shadow: none; padding: 2px 4px; }
+/* v5c: small notes always sit above the card that opened them (demo note over the unlock card / settings) */
+#demo, #thanks { z-index: 45; }
+#king { z-index: 41; }

@@ -58,7 +58,14 @@ export function drawDuckSprite(c, img, o) {
   const h = o.h, w = (img.width / img.height) * h;
   c.save();
   c.translate(o.x, o.y);
-  if (o.shadow !== false) { c.fillStyle = "rgba(90,45,25,.22)"; ell(c, 0, -2, w * 0.36, h * 0.035); c.fill(); }
+  if (o.shadow !== false) {
+    // v5c push2: soft contact shadow (radial, no hard edge) right under the feet; it shrinks/fades as the duck lifts
+    const up = Math.max(0, o.lift || 0), k = 1 / (1 + up / 40), rx = w * 0.46 * k, ry = h * 0.06 * k;
+    c.save(); c.translate(0, -3); c.scale(1, ry / rx);
+    const gr = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+    gr.addColorStop(0, `rgba(70,34,18,${0.42 * k})`); gr.addColorStop(0.5, `rgba(70,34,18,${0.26 * k})`); gr.addColorStop(1, "rgba(80,40,22,0)");
+    c.fillStyle = gr; c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill(); c.restore();
+  }
   c.translate(0, -(o.lift || 0));
   c.rotate(o.tilt || 0);
   const sq = o.sq || 0;

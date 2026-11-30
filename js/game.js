@@ -368,10 +368,11 @@ function duckImg(d) {
 const duckH = (d) => DUCK_H * d.scale;
 function drawDuckS(c, d) {
   // waddle bob while walking, slow idle breathing otherwise; hop arc on happy
-  const bob = d.walking ? Math.abs(Math.sin(d.walk)) * 6 : Math.sin(d.t * 2.4) * 1.2;
+  // v5c push2: idle breathing is squash-only (feet stay planted); only walking/hops lift the body
+  const bob = d.walking ? Math.abs(Math.sin(d.walk)) * 6 : 0;
   const hopY = d.hop > 0 ? Math.sin((1 - d.hop / 0.45) * Math.PI) * 26 : 0;
   // fake blink = tiny vertical squash; quack = flap spring drives a quick stretch + wiggle
-  const sq = d.sq + (d.walking ? 0 : Math.sin(d.t * 2.4) * 0.014) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
+  const sq = d.sq + (d.walking ? 0 : Math.sin(d.t * 2.4) * 0.02) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
   drawDuckSprite(c, duckImg(d), {
     x: d.x, y: d.y, h: duckH(d), lift: bob + hopY, sq, hat: d.look.sprite === "chef" ? hatImg() : null,
     tilt: d.tilt + Math.sin(d.t * 18) * d.mouth * 0.035 + (d.mood === "meh" ? -0.03 : 0),
@@ -721,7 +722,9 @@ const SCENES = {};
 
 SCENES.title = {
   enter() {
-    G.chef = makeDuck(CHEF, 195, G.H - 160, clamp((G.H - 170 - 300) / 190, 0.9, 1.45));
+    // v5c push2: feet planted on the painted stone floor in front of the counter (bg-image coords), never on the counter face
+    { const r = G.L.bgShop, base = r.toY(BG.shop.counterY + 218), floor = r.toY(BG.shop.counterY + 307);
+      G.chef = makeDuck(CHEF, 195, Math.round(Math.min(Math.max(base + 12, floor), G.H - (innerHeight <= 720 ? 10 : G.sb) - 86)), clamp((G.H - 170 - 300) / 190, 0.9, 1.45)); }
     $("#t-title").textContent = GAME_TITLE;
     $("#t-th").textContent = TAGLINE_TH;
     $("#t-sub").textContent = TAGLINE_EN;
@@ -1708,7 +1711,7 @@ function renderCookbook(anim) {
     const n = firstN + i, stt = levelState(n), x = x0 + i * step;
     h += `<img class="ing ${stt}" src="${ingIcon(spec)}" style="left:${x - 17}px;top:${y - 17}px" alt=""><span class="ing-l ${stt}" style="left:${x}px;top:${y + 15}px;text-shadow:${OL}">${name}</span>`;
   });
-  h += `<div class="bn-seal${unlockedRec ? " got" : ""}" style="top:${B + 46}px"><b class="ink">${unlockedRec ? "ได้สูตร" : `ด่าน ${page * 5}`}</b><span>${unlockedRec ? "ปลดล็อกแล้ว" : "ปลดล็อก"}</span></div>`;
+  h += `<div class="bn-seal${unlockedRec ? " got" : ""}" style="top:${B + 46}px"><b class="ink">${unlockedRec ? "ได้สูตร" : `ด่าน ${page * 5}`}</b><span>${unlockedRec ? "แล้ว!" : "ปลดล็อก"}</span></div>`;
   // tile bar (icon set C)
   const tile = (id, img, th, en, hot) => `<button class="tile${hot ? " hot" : ""}" id="${id}"><img src="${UI(img)}" alt=""><b>${th}</b><small>${en}</small>${id === "t-daily" ? questBadge() : ""}</button>`;
   h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "วันนี้ · Daily", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดเป็ด", "Duck friends")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
@@ -1996,7 +1999,7 @@ function renderQuests() {
     return `<div class="q-item${done ? " done" : ""}${cl ? " claimed" : ""}"><span class="q-ico">${questIcon(q)}</span><span class="q-txt"><b>${th}</b><small>${en}</small><span class="q-bar"><i style="width:${Math.round((pr / q.target) * 100)}%"></i></span></span><span class="q-side">${rw}${btn}</span></div>`;
   }).join("");
   const all = allDone(Q);
-  $("#q-chest").innerHTML = `<img src="${UI("seal-gold")}" alt=""><span><b>หีบของพระราชา</b><small>ทำครบ 3 ข้อ · <img src="${UI("ui-coin")}" alt="">${REWARD.chest.coins} <img src="${UI("ui-star")}" alt="">+${REWARD.chest.stars}</small></span>` +
+  $("#q-chest").innerHTML = `<img src="${UI("seal-gold")}" alt=""><span class="qc-t"><b>หีบของพระราชา</b><small>ทำครบ 3 ข้อ · <img src="${UI("ui-coin")}" alt="">${REWARD.chest.coins} <img src="${UI("ui-star")}" alt="">+${REWARD.chest.stars}</small></span>` +
     (Q.chest ? `<button class="qb got" disabled>รับแล้ว</button>` : all ? `<button class="qb claim" id="q-chest-btn">เปิดหีบ</button>` : `<span class="qb prog">${Q.list.filter((q) => Q.claimed[q.id]).length}/3</span>`);
   $("#q-list").querySelectorAll(".qb.claim").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); claimQuest(b.dataset.q); }));
   $("#q-list").querySelectorAll(".qb.play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); playMemoryQuest(b.dataset.play); }));
@@ -2460,7 +2463,7 @@ function lockGestures() {
   document.addEventListener("gesturestart", (e) => e.preventDefault());
   document.addEventListener("dblclick", (e) => e.preventDefault());
   let lastTouch = 0;
-  document.addEventListener("touchend", (e) => { const n = Date.now(); if (n - lastTouch < 300 && !ok(e.target)) e.preventDefault(); lastTouch = n; }, { passive: false });
+  document.addEventListener("touchend", (e) => { const n = Date.now(); if (n - lastTouch < 300 && !ok(e.target) && !(e.target.closest && e.target.closest("button"))) e.preventDefault(); lastTouch = n; }, { passive: false }); // v5c: quick taps on buttons are never eaten (buttons use touch-action: manipulation)
   document.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
