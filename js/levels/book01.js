@@ -26,12 +26,15 @@ const tierOf = (i) => (i <= 5 ? "easy" : i <= 15 ? "medium" : i <= 19 ? "hard" :
 function knobs(i) {
   const d = difficulty(1, i), k = (d - 10) / 55; // 0 → 1
   const r = (v) => Math.round(v);
-  const half = 0.12 - 0.058 * k; // perfect-bake half width: 0.12 → 0.062
+  const half = 0.12 - 0.065 * k; // perfect-bake half width: 0.12 → 0.055
   const c = 0.96;
+  // loop r1: real pressure ramps with the level — faster bake needle, tighter dough, stricter stars
+  // (1★ stays easy for an average player at every level; 2★ needs skill from ~L13; 3★ needs a good player from ~L8)
   return {
-    stars: [r(50 + 14 * k), r(70 + 10 * k), r(86 + 6 * k)],
+    stars: [r(50 + 10 * k), r(70 + 17 * k), i >= 20 ? 88 : Math.min(89, r(86 + 8 * k))],
     bake: [+(c - half).toFixed(3), +(c + half).toFixed(3)],
-    tol: +(1 - 0.3 * k).toFixed(2),
+    rate: +(0.2 + 0.075 * k).toFixed(3), // bake needle speed (bake units / s): 0.20 → ~0.27 at L19
+    tol: +(1 - 0.5 * k).toFixed(2),
     cnt: +(0.7 + 0.55 * k).toFixed(2),
   };
 }
@@ -91,16 +94,16 @@ const RAW = [
   // ── page 4 · กุ้งสับปะรด (Shrimp & Pineapple) ──
   { th: "กุ้งตัวโต", en: "Big shrimp", introduces: "shrimp", from: 8,
     story: ["กัปตันหอยกลับจากทะเลพร้อมกุ้ง ทำเร็ว ๆ ได้เหรียญโบนัส (ไม่รีบก็ได้)", "Captain Hoi brings shrimp. Be quick for bonus coins (optional)."],
-    cust: ["hoi", "foo", "mali", "na", "sali", "klah"], intro: "hoi", tops: ALL, reqs: ["slices", "nospicy", "cheese", "crisp", "nox"], trays: 5, orders: 4, recipes: ["seafood", "shrimpbasil", "mushroom", "veggie", "olive", "wizard"], time: 90, req2: 0.15 },
+    cust: ["hoi", "foo", "mali", "na", "sali", "klah"], intro: "hoi", tops: ALL, reqs: ["slices", "nospicy", "cheese", "crisp", "nox"], trays: 5, orders: 4, recipes: ["seafood", "shrimpbasil", "mushroom", "veggie", "olive", "wizard"], time: 90, req2: 0.25 },
   { th: "สับปะรดหวาน", en: "Sweet pineapple", introduces: "pineapple", from: 9,
     story: ["แผงสับปะรดเปิดแล้ว เจ้าหญิงมะลิชอบของหวานที่สุด", "The pineapple stall is open: Princess Mali's favourite."],
-    cust: ["mali", "hoi", "foo", "na", "sali", "klah"], tops: ALL, reqs: ["slices", "nospicy", "cheese", "crisp", "nox"], trays: 6, orders: 4, recipes: ["sweet", "seafood", "corn", "knight", "margherita", "wizard"], time: 85, req2: 0.2 },
+    cust: ["mali", "hoi", "foo", "na", "sali", "klah"], tops: ALL, reqs: ["slices", "nospicy", "cheese", "crisp", "nox"], trays: 6, orders: 4, recipes: ["sweet", "seafood", "corn", "knight", "margherita", "wizard"], time: 85, req2: 0.35 },
   { th: "แป้งบางกรอบ", en: "Thin & light", introduces: "thin", from: 5,
     story: ["ลานแป้งบางของหมู่บ้าน! แผ่แป้งให้ถึงวงนอกสุดนะ", "The thin-crust square: stretch to the outer ring."],
-    cust: ["mali", "hoi", "foo", "na", "sali", "klah"], tops: ALL, reqs: ["slices", "nospicy", "cheese", "thin", "crisp", "nox"], firstReq: "thin", trays: 6, orders: 4, time: 82, req2: 0.25 },
+    cust: ["mali", "hoi", "foo", "na", "sali", "klah"], tops: ALL, reqs: ["slices", "nospicy", "cheese", "thin", "crisp", "nox"], firstReq: "thin", trays: 6, orders: 4, time: 82, req2: 0.45 },
   { th: "ลูกค้ามาต่อคิว", en: "The queue", introduces: "queue", from: 10,
     story: ["หน้าร้านคิวยาวเลย! ลูกค้ามาต่อกัน ทำทันได้โบนัส ไม่ทันก็ไม่เป็นไรนะ", "A long queue! Bonus coins if quick — no rush."],
-    cust: ["hoi", "foo", "mali", "na", "sali", "klah"], tops: ALL, reqs: ["slices", "nospicy", "cheese", "thin", "crisp", "nox"], trays: 6, orders: 5, time: 78, req2: 0.35, backToBack: true },
+    cust: ["hoi", "foo", "mali", "na", "sali", "klah"], tops: ALL, reqs: ["slices", "nospicy", "cheese", "thin", "crisp", "nox"], trays: 6, orders: 5, time: 78, req2: 0.55, backToBack: true },
   { th: "ราชโองการพิเศษ", en: "The King's royal order", introduces: "royal", from: 12, royal: true, unlocks: "shrimppine",
     story: ["เซอร์กล้านำราชโองการมา! ราชาเป็ดขอกุ้งสับปะรด และถาดหลวงสี่สูตรรวมทุกหน้าในตำรา", "A royal decree! Shrimp & Pineapple, then the Royal Four: every recipe of the book in one pizza."],
     cust: ["hoi", "mali", "klah"], tops: ALL, reqs: ["slices", "crisp", "thin"], trays: 6, time: 80,
@@ -135,7 +138,7 @@ export const BOOK = {
     const index = k + 1, kn = knobs(index), page = Math.ceil(index / 5);
     return {
       id: `b01-l${String(index).padStart(2, "0")}`, book: 1, page, index, tier: tierOf(index), difficulty: difficulty(1, index),
-      stars: kn.stars, bake: kn.bake, tol: kn.tol, cnt: kn.cnt, recipes: null, gen: null, festival: null, ...L,
+      stars: kn.stars, bake: kn.bake, rate: kn.rate, tol: kn.tol, cnt: kn.cnt, recipes: null, gen: null, festival: null, ...L,
     };
   }),
 };

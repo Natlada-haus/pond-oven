@@ -259,8 +259,9 @@ export const DECOR_POS = {
 export function difficulty(d) {
   const p = Math.max(0, Math.min(1, ((d.difficulty ?? 10) - 10) / 55)); // 0 at L1 → 1 at L20
   const L = (a, b) => +(a + (b - a) * p).toFixed(3);
-  return { bake: d.bake.slice(), tol: d.tol, bakeUnder: L(0.6, 0.36), bakeOver: L(0.5, 0.3), sauceNeed: L(0.9, 0.94), spill: L(0.2, 0.36), cheeseNeed: L(0.85, 0.9), covK: L(0.82, 0.85),
-    sliceEven: L(1.6, 2.8), sliceCentre: L(1.5, 2.6), sliceW: [L(0.55, 0.42), L(0.45, 0.58), L(0.8, 0.7), L(0.2, 0.3)], coinK: 1 };
+  return { bake: d.bake.slice(), rate: d.rate || 0.2, tol: d.tol, bakeUnder: L(0.6, 0.3), bakeOver: L(0.5, 0.25), sauceNeed: L(0.9, 0.96), spill: L(0.2, 0.4), cheeseNeed: L(0.85, 0.95), covK: L(0.82, 0.85),
+    extraPen: L(0.07, 0.12), // each extra piece of a recipe topping (exact count matters more later)
+    sliceEven: L(1.6, 3.2), sliceCentre: L(1.5, 3.0), sliceW: [L(0.55, 0.42), L(0.45, 0.58), L(0.8, 0.7), L(0.2, 0.3)], coinK: 1 };
 }
 
 // ── v5b: star-unlocked corners / festivals (free, unlocked by total stars) ──

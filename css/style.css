@@ -770,3 +770,34 @@ body.rm .btn.pop, body.rm #de-stamp.drop, body.rm .kg-seal { animation: fadeIn .
 .shop-rib .rib-t { display: block; white-space: nowrap; overflow: visible; }
 .shop-rib small { white-space: normal; text-wrap: balance; }
 .shop-rib .nw { white-space: nowrap; }
+
+/* ═══ loop r1 (local) ═══ */
+/* shop: cards never shrink inside the scrolling list (that clipped names and pulled the tip jar up under the tabs) */
+.shop-grid > * { flex: none; }
+.tab { min-height: max(44px, calc(45px / var(--s, 1))); box-sizing: border-box; } /* ≥44 CSS px even when the stage is scaled down (360 wide) */
+.prow { min-height: 58px; }
+.pt b { flex-wrap: wrap; word-break: keep-all; }
+.eff .mood { color: #6a4636; }
+.shop-sec { text-align: left; padding: 2px 6px 0; line-height: 1.4; }
+.shop-sec b { display: block; font-size: 14px; color: var(--cocoa); }
+.shop-sec small { display: block; font-size: 11px; color: #7a5a48; line-height: 1.45; }
+.shop-sec.end { margin-top: 10px; padding-top: 8px; border-top: 2px dashed var(--line-s); }
+.book-btn { min-height: 48px; }
+/* settings: a real full-screen scrim — the HUD (coins, gear, sound, cookbook nodes) is hidden while it is open,
+   the panel scrolls all the way to its OK button, and a sticky round close button stays in reach */
+#settings { background: rgba(52,26,14,.86); }
+body.set-open #stage { visibility: hidden; }
+.set-panel.scroll { padding-bottom: 22px; overscroll-behavior: contain; }
+.set-x { position: sticky; top: 0; float: right; margin: -4px -8px -48px 0; z-index: 2; width: 48px; height: 48px; border-radius: 50%; border: 2.5px solid var(--line); background: var(--grain), #FFFBF1; display: grid; place-items: center; box-shadow: 0 2px 0 rgba(107,62,42,.45); pointer-events: auto; cursor: pointer; padding: 0; }
+/* prep-step toast = solid chalk chip above the pizza (no see-through fade over the food) */
+#toast.board { border-image: url("../assets/img/ui/chalk-section.webp") 52 78 52 78 fill / 13px 19px 13px 19px / 0 stretch; padding: 8px 22px 9px; }
+#toast.board span { color: var(--chalk) !important; font-size: 19px; text-shadow: var(--chalk-glow); }
+#toast.board.warn span { color: #FFD0C2 !important; }
+#toast.board small { color: var(--chalk-y); }
+#toast.board.in { animation: chipIn 1s ease-out forwards; }
+@keyframes chipIn { 0% { transform: translateX(-50%) scale(.6); opacity: 0; } 15% { transform: translateX(-50%) scale(1.05); opacity: 1; } 25% { transform: translateX(-50%) scale(1); } 88% { opacity: 1; } 100% { opacity: 0; } }
+/* order card: "ลุงนา ·" never left alone at a line end */
+.o-name .o-who { display: block; white-space: nowrap; line-height: 1.35; }
+.o-name .o-rc { display: block; }
+/* level nodes: ≥44px (min scale in js) + a little extra invisible hit area around the art */
+.node::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
