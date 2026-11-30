@@ -801,3 +801,18 @@ body.set-open #stage { visibility: hidden; }
 .o-name .o-rc { display: block; }
 /* level nodes: ≥44px (min scale in js) + a little extra invisible hit area around the art */
 .node::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+/* loop r2: tap targets ≥44 CSS px even at 360 (stage scale ≈0.92) — invisible hit areas, art unchanged */
+#btn-gear { position: relative; } /* static flex child: anchor its hit area to itself */
+#btn-gear::after, #btn-sound::after, #cb-back::after, #cb-tasks::after, #cb-cog::after, #cb-prev::after, #cb-next::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
+.qb, .buy, .tut-link { position: relative; }
+.qb:not(.prog)::after, .buy::after { content: ""; position: absolute; inset: -6px -3px; border-radius: 14px; }
+.tut-link { min-height: 48px; }
+
+input[type=range]#set-vol { height: 48px; }
+.dk small .nw { white-space: nowrap; } /* loop r2: no orphan "คุณยายนักอบ ·" break */
+/* loop r2: shop "ใส่อยู่ · Equipped" row a little lower so more of the item list shows (chef/hat headroom untouched) */
+.loadout { padding: 3px; margin-bottom: 4px; }
+.loadout .slot { padding: 1px 2px 1px 3px; }
+.loadout .slot img { width: 30px; height: 24px; }
+.loadout .slot b { line-height: 1.3; }
+.loadout .slot .sl { line-height: 1.2; }

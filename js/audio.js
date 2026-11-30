@@ -173,6 +173,18 @@ export class Audio {
     this._tone({ type: "triangle", f0: 1250 * p, f1: 1180 * p, dur: 0.22, vol: 0.16 });
     this._tone({ type: "sine", f0: 2500 * p, dur: 0.12, vol: 0.05 });
   }
+  /** loop r2: crisp cue — a rising two-note plink, clearly not the single green plink (synth only) */
+  plinkCrisp() {
+    if (!this._ok("plinkC", 120)) return;
+    this._tone({ type: "triangle", f0: 1568, f1: 1520, dur: 0.12, vol: 0.15 });
+    this._tone({ type: "triangle", f0: 2093, f1: 2040, dur: 0.2, vol: 0.15, delay: 0.09 });
+    this._tone({ type: "sine", f0: 4186, dur: 0.1, vol: 0.035, delay: 0.09 });
+  }
+  /** loop r2: short dry warning tick (needle past the green / nearly burnt) */
+  warnTick(n = 1) {
+    if (!this._ok("warnTick", 150)) return;
+    for (let i = 0; i < n; i++) { this._tone({ type: "square", f0: 520, f1: 480, dur: 0.035, vol: 0.07, delay: i * 0.1 }); this._noise({ dur: 0.02, vol: 0.05, type: "highpass", f0: 3000, delay: i * 0.1 }); }
+  }
   squish(p = 1) {
     if (!this._ok("squish", 70)) return;
     this._tone({ type: "sine", f0: 210 * p, f1: 130 * p, dur: 0.14, vol: 0.28, attack: 0.02 });

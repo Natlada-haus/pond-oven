@@ -29,9 +29,9 @@ function knobs(i) {
   const half = 0.12 - 0.065 * k; // perfect-bake half width: 0.12 → 0.055
   const c = 0.96;
   // loop r1: real pressure ramps with the level — faster bake needle, tighter dough, stricter stars
-  // (1★ stays easy for an average player at every level; 2★ needs skill from ~L13; 3★ needs a good player from ~L8)
+  // (1★ stays easy for an average player at every level; 2★ needs skill from ~L12; 3★ needs a good player from ~L8)
   return {
-    stars: [r(50 + 10 * k), r(70 + 17 * k), i >= 20 ? 88 : Math.min(89, r(86 + 8 * k))],
+    stars: (() => { const s3 = i >= 20 ? 88 : Math.min(89, r(86 + 8 * k)); return [r(50 + 10 * k), Math.min(s3 - 1, r(70 + 25 * k)), s3]; })(), // loop r2: 2★ slope 17 → 25 (avg loses 2★ ~L12–13), capped below 3★
     bake: [+(c - half).toFixed(3), +(c + half).toFixed(3)],
     rate: +(0.2 + 0.075 * k).toFixed(3), // bake needle speed (bake units / s): 0.20 → ~0.27 at L19
     tol: +(1 - 0.5 * k).toFixed(2),
@@ -49,7 +49,7 @@ const RAW = [
     cust: ["na", "sali"], tops: T5, reqs: [], trays: 4, fixed: [["sali", "tomato"], ["na", "tomato"]] },
   { th: "ชีสยืด ๆ", en: "Stretchy cheese", introduces: "cheese",
     story: ["วันนี้โรงชีสส่งชีสมาใหม่ กดค้างแล้วลากโรยให้ทั่วถาดนะ", "Fresh cheese from the dairy: press, hold and sprinkle."],
-    cust: ["na", "sali"], tops: T5, reqs: [], trays: 4, fixed: [["na", "cheesy"], ["sali", "cheesy"], ["na", "tomato"]] },
+    cust: ["sali", "na"], tops: T5, reqs: [], trays: 4, fixed: [["sali", "cheesy"], ["na", "cheesy"], ["sali", "tomato"]] }, // loop r2: Sali opens L3 (Na/Sali alternate tray by tray across L1–3; they are the only ducks before L6)
   { th: "โหระพาหอม", en: "Sweet basil", introduces: "basil",
     story: ["ใบโหระพาหอมฟุ้งทั้งครัว ใส่คู่กับมะเขือเทศอร่อยมาก", "Fragrant basil, perfect with tomato."],
     cust: ["sali", "na"], tops: T5, reqs: [], trays: 5, fixed: [["sali", "basil"], ["na", "basil"], ["sali", "tomato"]] },

@@ -397,9 +397,23 @@ function toast(th, en = "", kind = "good") {
     el.classList.add("board"); el.classList.remove("hide");
     el.style.top = Math.max(G.st + 4, Math.round(G.L.py - G.L.R * Math.max(1, G.pizza?.dough || 1) - 6 - el.offsetHeight)) + "px";
   }
+  el.style.left = ""; toastAvoidSay();
   animIn(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add("hide"), 950);
+}
+// loop r2: the step toast chip must not sit on the customer's quip bubble — measure both (stage px) and
+// slide the chip left (it stays above the pizza); if it still can't clear, drop it just below the bubble
+function toastAvoidSay() {
+  const t = $("#toast"), q = $("#say");
+  if (t.classList.contains("hide") || q.classList.contains("hide") || !t.classList.contains("board")) return;
+  const tw = t.offsetWidth, th = t.offsetHeight, ty = t.offsetTop, tx = t.offsetLeft - tw / 2; // translateX(-50%) is not in offsetLeft
+  const qx = q.offsetLeft, qy = q.offsetTop, qw = q.offsetWidth, qh = q.offsetHeight, gap = 10; // 10: covers the chip's 1.08× pop-in
+  const hit = (x) => x < qx + qw + gap && x + tw > qx - gap && ty < qy + qh + gap && ty + th > qy - gap;
+  if (!hit(tx)) return;
+  const nx = qx - gap - tw; // left of the bubble
+  if (nx >= 6) { t.style.left = Math.round(nx + tw / 2) + "px"; return; }
+  t.style.top = Math.round(qy + qh + gap) + "px";
 }
 function setCoins(bump) {
   $("#coin-n").textContent = save.coins;
@@ -486,7 +500,7 @@ function say(kind, force = false) {
   G.lastSay = now;
   const [th, en] = pick(def[kind] || def.good);
   $("#say-th").textContent = th; $("#say-en").textContent = en;
-  const el = $("#say"); el.classList.remove("hide"); animIn(el);
+  const el = $("#say"); el.classList.remove("hide"); animIn(el); requestAnimationFrame(toastAvoidSay);
   clearTimeout(sayTimer); sayTimer = setTimeout(() => el.classList.add("hide"), 2300);
   const m = G.mini;
   if (m) { m.mood = kind === "good" ? "happy" : kind === "oops" || kind === "spicy" ? "meh" : "neutral"; m.moodT = 1.8; quackDuck(m, kind === "good"); if (kind === "good") m.hop = 0.45; }
@@ -1227,8 +1241,9 @@ SCENES.oven = {
       P.dirtyT = (P.dirtyT || 0) + dt; if (P.dirtyT > 0.06) { P.dirty = true; P.dirtyT = 0; }
       if (Math.random() < dt * 9) audio.crackle();
       if (prev < Z.lo && P.bake >= Z.lo) { audio.plink(1.5); buzz(12); toast(hasReq("crisp") ? "อีกนิดให้กรอบ…" : "ตอนนี้แหละ!", hasReq("crisp") ? "A bit more for crispy…" : "Now!"); }
-      if (hasReq("crisp") && prev < Z.clo && P.bake >= Z.clo) { audio.plink(1.8); buzz(12); toast("กรอบแล้ว เอาออก!", "Crispy now!"); }
-      if (prev < Z.hi && P.bake >= Z.hi) { audio.error(); toast("รีบเอาออก!", "Take it out!", "warn"); }
+      if (hasReq("crisp") && prev < Z.clo && P.bake >= Z.clo) { audio.plinkCrisp(); buzz(12); toast("กรอบแล้ว เอาออก!", "Crispy now!"); }
+      if (prev < Z.hi && P.bake >= Z.hi) { audio.warnTick(1); audio.error(); toast("รีบเอาออก!", "Take it out!", "warn"); }
+      if (prev < BAKE.burnt - 0.05 && P.bake >= BAKE.burnt - 0.05) { audio.warnTick(2); buzz(8); } // loop r2: nearly burnt
       if (P.bake > 0.55 && Math.random() < dt * 3) fx("steam", L.px + (Math.random() - 0.5) * 120, mouthY - 30, { size: 0.9 });
       if (P.bake > BAKE.burnt && Math.random() < dt * 8) emit("smoke", L.px + (Math.random() - 0.5) * 100, mouthY - 40, { vy: -50, vx: (Math.random() - 0.5) * 30, max: 1.6, size: 1 });
       if (P.bake >= BAKE.max) this.pull();
@@ -1554,6 +1569,8 @@ SCENES.serve = {
     const relief = D.royal ? getPerk("royalStarRelief") : 0, TH = D.stars.map((v) => v - relief); // gold plate: royal order only
     let stars = total >= TH[2] ? 3 : total >= TH[1] ? 2 : total >= TH[0] ? 1 : 0;
     if (tier !== "happy") stars = Math.min(stars, 2);
+    const scorched = P.bake > BAKE.burnt; // loop r2: a really burnt bake (dark gauge zone) caps the order at 1★
+    if (scorched) stars = Math.min(stars, 1);
     const limit = D.time ? D.time * (1 + getPerk("patience")) : 0;
     const fast = !!(limit && G.cookT <= limit);
     const page = PAGES[D.page - 1], tip = page && G.order.recipe === page.recipe ? getPerk("newRecipeTip") : 0;
@@ -1563,7 +1580,7 @@ SCENES.serve = {
     save.paid[key] = Math.max(before, coins);
     const recId = G.order.recipe;
     const isNew = !save.done[recId];
-    G.score = { parts: sub, total, stars, coins, pay, paidBefore: before, isNew, tier, happy: tier === "happy", burnt, complete, reqs, pen, peekPen, perkPts, tip, fast, time: Math.round(G.cookT || 0), limit: Math.round(limit), off: P.offRecipe || {}, memory: M };
+    G.score = { parts: sub, total, stars, coins, pay, paidBefore: before, isNew, tier, happy: tier === "happy", burnt, scorched, complete, reqs, pen, peekPen, perkPts, tip, fast, time: Math.round(G.cookT || 0), limit: Math.round(limit), off: P.offRecipe || {}, memory: M };
     G.day.results.push({ cust: G.order.cust, recipe: recId, total, stars, coins, pay, tier });
     save.done[recId] = true; save.coins += pay; save.served++;
     // daily decrees (retry-safe: each order key counts once, best attempt)
@@ -1657,7 +1674,8 @@ SCENES.result = {
     const extra = [];
     for (const t in s.off) extra.push(`<span class="bad"><img src="${G.toppingIcons[t]}" alt="">นอกสูตร ${TOPPINGS[t].th} ×${s.off[t]}</span>`);
     s.reqs.forEach((q) => extra.push(`<span class="${q.ok ? "ok" : "bad"}">${reqIcon(q.r)}${reqText(q.r).th}${q.ok ? " ทำได้" : `: ${reqMissWhy(q)} −${REQ_PENALTY}`}</span>`));
-    if (s.burnt) extra.push(`<span class="bad">ไหม้ · Burnt</span>`);
+    if (s.scorched) extra.push(`<span class="bad">ไหม้ — ลองเอาออกเร็วขึ้น · สูงสุด 1 ดาว</span>`);
+    else if (s.burnt) extra.push(`<span class="bad">ไหม้ · Burnt</span>`);
     if (G.day.def.time) extra.push(`<span class="${s.fast ? "ok" : ""}">เวลา ${s.time} วิ${s.fast ? " · โบนัส +8" : ` (เป้า ${s.limit})`}</span>`);
     if (s.memory) extra.push(`<span class="${s.memory.acc >= 70 ? "ok" : "bad"}">จำแม่น ${s.memory.acc}%${s.peekPen ? ` · ดูซ้ำ −${s.peekPen}` : ""}</span>`);
     if (s.perkPts) extra.push(`<span class="ok">ของจากร้าน +${s.perkPts}</span>`);
@@ -1665,6 +1683,8 @@ SCENES.result = {
     if (extra.length) html += `<div class="r-extra">${extra.join("")}</div>`;
     $("#r-break").innerHTML = html;
     show("#btn-retry", s.stars <= 2);
+    // loop r2: below the level's 2★ the retry reads as "try this tray again" (same single-order retry)
+    $("#btn-retry span").innerHTML = s.stars < 2 ? "ลองถาดนี้อีกครั้ง<small>Retry this order</small>" : "ลองใหม่ให้ดีขึ้น<small>Try again for more stars</small>";
     if (G.questDone && G.questDone.length) { G.questDone = null; setTimeout(() => { if (G.scene === "result") { toast("ราชโองการสำเร็จ! ไปรับรางวัลได้เลย", "Decree done · claim it on the board"); audio.fanfare(true); } }, 1600); }
     const last = G.day.i + 1 >= G.day.orders.length;
     $("#btn-next").innerHTML = last ? "สรุปวัน<small>Day summary</small>" : "ถาดต่อไป<small>Next order</small>";
@@ -2067,7 +2087,7 @@ function openShelf() {
 // ── duck friends book (who you've met) ──
 function openDucks() {
   const met = questCtx().ducks;
-  $("#ducks-list").innerHTML = Object.entries(CUSTOMERS).map(([id, c]) => met.has(id) ? `<div class="dk"><img src="${faceURL(id)}" alt=""><b>${c.th}</b><small>${c.roleTh} · ${c.en}</small></div>`
+  $("#ducks-list").innerHTML = Object.entries(CUSTOMERS).map(([id, c]) => met.has(id) ? `<div class="dk"><img src="${faceURL(id)}" alt=""><b>${c.th}</b><small><span class="nw">${c.roleTh} ·</span> <span class="nw">${c.en}</span></small></div>`
     : `<div class="dk off"><img src="${faceURL(id)}" alt=""><b>ยังไม่เจอ</b><small>ด่าน ${BOOK.levels.find((L) => L.cust.includes(id))?.index || "?"}</small></div>`).join("");
   show("#ducks"); animIn($("#ducks .dk-card"));
 }
