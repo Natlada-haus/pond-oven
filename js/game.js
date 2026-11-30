@@ -26,7 +26,9 @@ const DEFAULT_SAVE = { coins: 0, xp: 0, done: {}, served: 0, vol: 0.45, muted: f
   // v5c: days = Book 1 level index → best stars; decorEq = equipped decor (perk slot); quests = daily decree state;
   // bonusStars = quest stars (star corners only); paid = coins already paid per order key (retry-safe);
   // unlockSeen = the L20 unlock card was shown once; reduceMotion; ver
-  decorEq: "decor-none", quests: null, bonusStars: 0, paid: {}, unlockSeen: false, reduceMotion: false, ver: "5c" };
+  decorEq: "decor-none", quests: null, bonusStars: 0, paid: {}, unlockSeen: false, reduceMotion: false, ver: "5c",
+  // loop r3: crispTip = the one-time extra-crispy tip card was shown
+  crispTip: false };
 let save = structuredClone(DEFAULT_SAVE);
 // v5/v5b → v5c silent migration: one mode (drop mode), 12 days → 20 levels (progress kept proportionally),
 // renamed shop items become tier-1 perk items, the old single daily goal is dropped (decrees replace it).
@@ -120,9 +122,9 @@ function resize() {
   cv.width = Math.round(vw * G.dpr); cv.height = Math.round(vh * G.dpr);
   stageEl.style.height = H + "px";
   stageEl.style.transform = `translate(${G.ox}px, ${G.oy}px) scale(${s})`;
-  // v5 safe area (stage px): buttons sit ≥ max(inset-bottom, 20px) + 12px above the screen bottom,
+  // v5 safe area (stage px): buttons sit ≥ max(inset-bottom + 16px, 32px) above the screen bottom,
   // the HUD ≥ 10px below the safe-area top. The stage already starts below the top inset / ends above the bottom one.
-  const sb = Math.max(14, (Math.max(ins.b, 20) + 12 - ins.b - Math.max(0, G.vh - G.oy - H * s - ins.b)) / s);
+  const sb = Math.max(14, (Math.max(ins.b + 16, 32) - ins.b - Math.max(0, G.vh - G.oy - H * s - ins.b)) / s); // loop r3: ≥ inset+16 on notched phones (unchanged 32px when inset is 0)
   const st = Math.max(8, (10 - Math.max(0, G.oy - ins.t)) / s);
   G.sb = sb; G.st = st;
   document.documentElement.style.setProperty("--sb", sb.toFixed(1) + "px");
@@ -1581,7 +1583,7 @@ SCENES.serve = {
     const recId = G.order.recipe;
     const isNew = !save.done[recId];
     G.score = { parts: sub, total, stars, coins, pay, paidBefore: before, isNew, tier, happy: tier === "happy", burnt, scorched, complete, reqs, pen, peekPen, perkPts, tip, fast, time: Math.round(G.cookT || 0), limit: Math.round(limit), off: P.offRecipe || {}, memory: M };
-    G.day.results.push({ cust: G.order.cust, recipe: recId, total, stars, coins, pay, tier });
+    G.day.results.push({ cust: G.order.cust, recipe: recId, total, stars, coins, pay, tier, parts: sub }); // loop r3: parts → day-end practice line
     save.done[recId] = true; save.coins += pay; save.served++;
     // daily decrees (retry-safe: each order key counts once, best attempt)
     const Q = quests(), newest = questCtx().recipes.slice(-1)[0];
@@ -1905,6 +1907,13 @@ SCENES.dayend = {
     const lines = [["ไม่เป็นไรนะ ลองอีกครั้งกัน เชฟเชื่อว่าทำได้!", "That's okay, let's try again!"], ["ผ่านแล้ว! ด่านต่อไปเปิดแล้วนะ", "Cleared! The next level is open."],
       ["เก่งมาก! ลองเก็บ 3 ดาวไหม", "Great! Try for 3 stars?"], ["สุดยอดเลยเชฟ! ลูกค้าติดใจทุกคน", "Amazing! Every customer loved it."]];
     $("#de-line").innerHTML = `<b>เชฟปัง:</b> “${lines[stars][0]}”<small>${lines[stars][1]}</small>`;
+    // loop r3: "step to practise" = the lowest average part over this level's trays, only when it is below 0.9
+    { const PL = { dough: ["แป้ง", "Dough"], sauce: ["ทาซอส", "Sauce"], cheese: ["โรยชีส", "Cheese"], toppings: ["วางท็อปปิ้ง", "Toppings"], bake: ["อบ", "Bake"], slice: ["หั่น", "Slice"] };
+      const rs = D.results.filter((r) => r.parts), avg = {};
+      for (const k in PL) { const v = rs.map((r) => r.parts[k]).filter((x) => typeof x === "number"); if (v.length) avg[k] = v.reduce((a, x) => a + x, 0) / v.length; }
+      const low = Object.keys(avg).sort((x, y) => avg[x] - avg[y])[0];
+      $("#de-tip").innerHTML = low && avg[low] < 0.9 ? `ขั้นที่ควรฝึก: <b>${PL[low][0]}</b><small>Step to practise: ${PL[low][1]}</small>` : "";
+      show("#de-tip", !!(low && avg[low] < 0.9)); }
     $("#de-list").innerHTML = D.results.map((r) => `<div class="de-row"><img class="dc-face" src="${faceURL(r.cust)}" alt=""><span>พิซซ่า${RECIPES[r.recipe].th}</span><b>${r.total}</b><span class="dc-stars">${[0, 1, 2].map((i) => starSVG(i < r.stars, "mstar")).join("")}</span></div>`).join("");
     $("#de-coins").innerHTML = `<i class="coin"></i>+${earned}${bonus ? ` <span>โบนัสดาวใหม่ +${bonus}</span>` : ""}`;
     const opened = unlockedDay() > wasOpen && unlockedDay() <= DAY_COUNT ? unlockedDay() : 0;
@@ -2193,16 +2202,22 @@ const TUT = {
   oven2:    ["รอเข็มเข้าช่องสีเขียว แล้วกด “เอาออก!”", "When the needle is in the green, tap Take out!"],
   slice:    ["ปาดนิ้วเป็นเส้นตรงผ่านกลางพิซซ่า", "Swipe straight through the middle"],
 };
+// loop r3: one-time chalk tip before the oven step of the first extra-crispy order ever (flag in the save; no art)
+TUT.crisptip = ["อบกรอบพิเศษ = เอาออกตอนเข็มอยู่ช่วงเขียวเข้มท้ายช่อง", "Extra crispy = take it out while the needle is in the dark green at the end of the zone"];
 function tutShow(key) {
-  if (save.tut.off || save.tut.seen[key]) return;
-  save.tut.seen[key] = true; persist();
+  const tip = key === "oven" && !save.crispTip && hasReq("crisp");
+  if (tip) { save.crispTip = true; persist(); key = "crisptip"; }
+  else if (save.tut.off || save.tut.seen[key]) return;
+  else { save.tut.seen[key] = true; persist(); }
   G.tut = { key, touched: false, t: 0 };
   $("#tut-th").textContent = TUT[key][0]; $("#tut-en").textContent = TUT[key][1];
   const el = $("#tut"), ins = $("#instr");
+  $(".tut-rib").innerHTML = tip ? "เคล็ดลับ<small>Tip</small>" : "บทสอน<small>How to play</small>";
+  show("#btn-tut-skip", !tip);
   show("#tut");
   // sit in free table space: below the pizza (above the progress bar) — except toppings (bowls there) and oven
   const L = G.L, h = el.offsetHeight, below = L.py + L.R * 1.12, barTop = G.H - G.sb - 64;
-  if (["toppings", "oven", "oven2"].includes(key) || barTop - below < h) el.style.top = Math.round(ins.offsetTop + ins.offsetHeight + 8) + "px";
+  if (["toppings", "oven", "oven2", "crisptip"].includes(key) || barTop - below < h) el.style.top = Math.round(ins.offsetTop + ins.offsetHeight + 8) + "px";
   else el.style.top = Math.round(Math.max(below, barTop - h - 6)) + "px";
   animIn(el);
 }

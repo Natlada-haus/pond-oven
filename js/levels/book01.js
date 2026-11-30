@@ -31,7 +31,7 @@ function knobs(i) {
   // loop r1: real pressure ramps with the level — faster bake needle, tighter dough, stricter stars
   // (1★ stays easy for an average player at every level; 2★ needs skill from ~L12; 3★ needs a good player from ~L8)
   return {
-    stars: (() => { const s3 = i >= 20 ? 88 : Math.min(89, r(86 + 8 * k)); return [r(50 + 10 * k), Math.min(s3 - 1, r(70 + 25 * k)), s3]; })(), // loop r2: 2★ slope 17 → 25 (avg loses 2★ ~L12–13), capped below 3★
+    stars: (() => { const s3 = i >= 20 ? 88 : Math.min(89, r(86 + 8 * k)); return [r(50 + 10 * k), Math.min(s3 - 5, r(70 + 25 * k)), s3]; })(), // loop r2: 2★ slope 17 → 25 (avg loses 2★ ~L12–13); loop r3: capped 5 below 3★ so bands stay readable
     bake: [+(c - half).toFixed(3), +(c + half).toFixed(3)],
     rate: +(0.2 + 0.075 * k).toFixed(3), // bake needle speed (bake units / s): 0.20 → ~0.27 at L19
     tol: +(1 - 0.5 * k).toFixed(2),
