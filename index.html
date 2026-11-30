@@ -49,7 +49,7 @@
 
   <div id="bottom" class="hide">
     <div class="prog"><div class="bar"><i id="bar-fill"></i></div><span id="pct">0%</span></div>
-    <button id="btn-done" class="btn mint">เสร็จแล้ว<small>Done</small></button>
+    <button id="btn-done" class="btn plank">เสร็จแล้ว<small>Done</small></button>
   </div>
   <button id="btn-pull" class="btn coral big hide">เอาออก!<small>Take out!</small></button>
 
@@ -62,29 +62,17 @@
         <div class="t-sub" id="t-sub"></div>
       </div>
     </div>
-    <button id="btn-start" class="btn mint big">เริ่มเลย!<small>Start</small></button>
+    <button id="btn-start" class="btn plank big">เริ่มเลย!<small>Start</small></button>
     <button id="btn-sound" class="btn round cream" aria-label="sound">
       <svg id="ico-snd" viewBox="0 0 24 24" width="26" height="26"><path fill="#6B3E2A" d="M4 9h4l5-4v14l-5-4H4z"/><path id="snd-waves" fill="none" stroke="#6B3E2A" stroke-width="2" stroke-linecap="round" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path id="snd-x" fill="none" stroke="#C8432F" stroke-width="2.4" stroke-linecap="round" d="M16 9l5 6M21 9l-5 6" style="display:none"/></svg>
     </button>
-    <button id="btn-shop-t" class="btn cream shop-btn">ร้านของแต่ง<small>Shop</small></button>
-    <div class="t-hint">แตะเชฟเป็ดได้นะ ♥<small>tap the chef!</small></div>
+    <button id="btn-shop-t" class="btn cream shop-btn">เครื่องมือเชฟ<small>Chef's tools</small></button>
+    <div class="t-hint">แตะเชฟเป็ดได้นะ<small>tap the chef!</small></div>
     <div id="chef-say" class="hide"><b>เชฟปัง</b><span id="chef-th"></span><small id="chef-en"></small></div>
   </div>
 
-  <!-- Day map -->
-  <div id="map" class="hide">
-    <div class="map-panel panel">
-      <div class="set-ribbon">เลือกวัน<small>Days</small></div>
-      <div class="map-head">
-        <div class="mode-tog"><button class="mt" data-m="easy">ง่าย<small>Easy</small></button><button class="mt" data-m="challenge">ท้าทาย<small>Challenge</small></button></div>
-        <div class="mode-note"></div>
-        <div id="map-daily"></div>
-      </div>
-      <div class="map-list scroll" id="map-list"></div>
-    </div>
-    <button id="btn-map-home" class="btn cream map-home">หน้าแรก<small>Title</small></button>
-    <button id="btn-shop-m" class="btn cream shop-btn">ร้านของแต่ง<small>Shop</small></button>
-  </div>
+  <!-- v5c Cookbook level select (D4 · banner B); built in js (renderCookbook) -->
+  <div id="cookbook" class="hide"></div>
 
   <!-- Day intro card -->
   <div id="intro" class="hide">
@@ -97,7 +85,7 @@
       <div class="in-new" id="in-new"></div>
       <div class="in-btns">
         <button id="btn-in-back" class="btn cream">กลับ<small>Back</small></button>
-        <button id="btn-in-go" class="btn mint">เริ่มวัน!<small>Start day</small></button>
+        <button id="btn-in-go" class="btn plank">เริ่มด่าน!<small>Start level</small></button>
       </div>
     </div>
   </div>
@@ -112,8 +100,12 @@
       <div class="rc-items" id="rc-items"></div>
       <div class="rc-reqs" id="rc-reqs"></div>
     </div>
+    <div class="mem-card"><canvas id="mem-cv" width="300" height="300"></canvas><span class="mem-n" id="mem-n">5</span>
+      <div class="mem-q hide" id="mem-q"><b>?</b><span>จำได้ไหมเอ่ย</span><small>Remember it!</small></div></div>
   </div>
-  <button id="btn-take" class="btn mint big hide">ทำเลย!<small>Let's cook!</small></button>
+  <button id="btn-take" class="btn plank big hide">ทำเลย!<small>Let's cook!</small></button>
+  <button id="btn-peek" class="btn cream hide">ดูอีกครั้ง<small>ฟรี 1 ครั้ง</small></button>
+  <div id="mem-peek" class="hide"><canvas id="mem-peek-cv" width="300" height="300"></canvas><span id="mem-peek-note"></span></div>
 
   <!-- Result popup -->
   <div id="result" class="hide">
@@ -130,7 +122,7 @@
       <div class="r-break" id="r-break"></div>
     </div>
     <button id="btn-share" class="btn cream share-btn"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7.5h14V12" fill="none" stroke="#6B3E2A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>แชร์<small>Share</small></span></button>
-    <button id="btn-next" class="btn mint big">ต่อไป<small>Next</small></button>
+    <button id="btn-next" class="btn plank big">ต่อไป<small>Next</small></button>
   </div>
 
   <!-- Day complete -->
@@ -144,27 +136,30 @@
       <div class="de-coins" id="de-coins"></div>
       <div class="de-new" id="de-new"></div>
       <div id="de-daily"></div>
+      <div id="de-stamp" class="hide"></div>
     </div>
     <div class="de-btns">
-      <button id="btn-de-map" class="btn cream">แผนที่<small>Days</small></button>
+      <button id="btn-de-map" class="btn cream">ตำรา<small>Cookbook</small></button>
       <button id="btn-de-retry" class="btn cream">เล่นอีกครั้ง<small>Retry</small></button>
-      <button id="btn-de-next" class="btn mint">วันต่อไป<small>Next day</small></button>
+      <button id="btn-de-next" class="btn plank">ด่านต่อไป<small>Next level</small></button>
     </div>
   </div>
 
   <!-- Coin shop -->
   <div id="shop" class="hide">
     <div class="shop-panel panel">
-      <div class="set-ribbon">ร้านของแต่ง<small>Shop</small></div>
+      <div class="set-ribbon">ร้านเครื่องมือเชฟ<small>Chef's tools · ใช้เหรียญจากการเล่นเท่านั้น</small></div>
+      <div class="lo-tag">ใส่อยู่ · Equipped</div>
+      <div class="loadout" id="loadout"></div>
       <div class="shop-tabs" id="shop-tabs">
-        <button class="tab on" data-k="hat">หมวก<small>Hats</small></button>
-        <button class="tab" data-k="plate">จาน<small>Plates</small></button>
-        <button class="tab" data-k="decor">แต่งร้าน<small>Decor</small></button>
-        <button class="tab" data-k="corner">มุมพิเศษ<small>Corners ★</small></button>
+        <button class="tab on" data-k="hat">หมวก<small>Hats · ทักษะ</small></button>
+        <button class="tab" data-k="plate">จาน<small>Plates · ลูกค้า</small></button>
+        <button class="tab" data-k="decor">ของแต่งร้าน<small>Decor · เวลา</small></button>
+        <button class="tab" data-k="corner">มุมพิเศษ<small>Corners</small></button>
       </div>
       <div class="shop-grid scroll" id="shop-grid"></div>
     </div>
-    <button id="btn-shop-back" class="btn mint shop-back">กลับ<small>Back</small></button>
+    <button id="btn-shop-back" class="btn plank shop-back">กลับ<small>Back</small></button>
   </div>
 
   <div id="toast" class="hide"><span id="toast-th"></span><small id="toast-en"></small></div>
@@ -172,17 +167,24 @@
 
 <!-- Modals live outside the scaled stage so their backdrop covers the whole screen (above every HUD button) -->
 <div id="settings" class="modal hide">
-  <div class="set-panel">
+  <div class="set-panel scroll">
     <div class="set-ribbon">ตั้งค่า<small>Settings</small></div>
     <label class="row"><span>เสียง<small>Sound</small></span><input type="checkbox" id="set-sound"><i class="tog"></i></label>
     <label class="row"><span>เพลง<small>Music</small></span><input type="checkbox" id="set-music"><i class="tog"></i></label>
     <div class="row"><span>ความดัง<small>Volume</small></span><input type="range" id="set-vol" min="0" max="100" step="1"></div>
-    <div class="row mode-row"><span>โหมด<small>Mode</small></span><div class="mode-tog"><button class="mt" data-m="easy">ง่าย<small>Easy</small></button><button class="mt" data-m="challenge">ท้าทาย<small>Challenge</small></button></div></div>
-    <div class="set-mini" id="mode-set-note"></div>
+    <label class="row"><span>ลดการเคลื่อนไหว<small>Reduce motion</small></span><input type="checkbox" id="set-rm"><i class="tog"></i></label>
     <label class="row" id="row-vib"><span>สั่น<small>Vibrate</small></span><input type="checkbox" id="set-vib"><i class="tog"></i></label>
     <button id="btn-tut-replay" class="btn cream">ดูบทสอนอีกครั้ง<small>Replay tutorial</small></button>
-    <button id="btn-tomap" class="btn cream">กลับแผนที่<small>Day map</small></button>
+    <button id="btn-tomap" class="btn cream">กลับตำรา<small>Cookbook</small></button>
     <button id="btn-home" class="btn cream">กลับหน้าแรก<small>Title screen</small></button>
+    <div class="about">
+      <b>เกี่ยวกับการซื้อ · Purchases</b>
+      <p>เล่ม 1 หมู่บ้านเป็ด เล่นฟรีทั้งเล่ม · เล่ม 2–5 จ่ายครั้งเดียว ได้ตลอดไป (เร็ว ๆ นี้)</p>
+      <p>เล่ม 6–15 จะขายแยกเล่มละ ฿99 เมื่อทำเสร็จแล้วเท่านั้น (ไม่ขายล่วงหน้า)</p>
+      <p class="mini">ไม่มีโฆษณา · ไม่มีกล่องสุ่ม · เหรียญได้จากการเล่นเท่านั้น</p>
+      <div class="about-btns"><button id="set-books" class="tut-link">ดูตำราเล่ม 2–5</button><button id="set-restore" class="tut-link">เคยซื้อแล้ว? กู้การซื้อคืน</button></div>
+    </div>
+    <div id="set-tips"></div>
     <button id="btn-close" class="btn mint">ตกลง<small>OK</small></button>
     <div class="set-note" id="set-note"></div>
   </div>
@@ -197,6 +199,52 @@
     </div>
   </div>
 </div>
+
+<!-- v5c: daily royal decrees -->
+<div id="quests" class="modal hide"><div class="q-card">
+  <div class="set-ribbon">ราชโองการประจำวัน<small>Royal decrees · <span id="q-day"></span></small></div>
+  <div id="q-list"></div>
+  <div class="q-chest" id="q-chest"></div>
+  <div class="q-foot">ภารกิจใหม่พรุ่งนี้ · พลาดวันไหนก็ไม่เสียอะไรนะ<small>New decrees tomorrow · missing a day is fine</small></div>
+  <button id="btn-q-close" class="btn mint">ปิด<small>Close</small></button>
+</div></div>
+<!-- v5c: book shelf (book 2 peek) -->
+<div id="shelf" class="modal hide"><div class="sh-card">
+  <div class="set-ribbon">ชั้นตำราของราชาเป็ด<small>Royal cookbooks · 15 เล่ม</small></div>
+  <div id="shelf-list" class="scroll"></div>
+  <button id="btn-sh-close" class="btn mint">ปิด<small>Close</small></button>
+</div></div>
+<div id="ducks" class="modal hide"><div class="dk-card">
+  <div class="set-ribbon">สมุดเป็ด<small>Duck friends</small></div>
+  <div id="ducks-list"></div>
+  <button id="btn-dk-close" class="btn mint">ปิด<small>Close</small></button>
+</div></div>
+<!-- v5c: tip jar thank-you preview (demo: nothing is charged, nothing is given) -->
+<div id="thanks" class="modal hide"><div class="th-card">
+  <img class="th-chef" src="assets/img/chef.webp" alt="">
+  <div class="th-line"><b>เชฟปัง:</b> “ขอบคุณมากนะ! อิ่มใจจนอยากอบพิซซ่าให้ทุกคนเลย”<small>Thank you so much!</small></div>
+  <div class="th-tier" id="thanks-tier"></div>
+  <div class="th-note">เร็ว ๆ นี้ · ยังไม่เปิดรับเงิน (เดโม)</div>
+  <button id="btn-th-ok" class="btn mint">ตกลง<small>OK</small></button>
+</div></div>
+<div id="demo" class="modal hide"><div class="dm-card"><b id="demo-th"></b><small id="demo-en"></small><button id="btn-dm-ok" class="btn mint">ตกลง<small>OK</small></button></div></div>
+<!-- v5c: King duck praise + unlock card (P0-1) -->
+<div id="king" class="modal hide"><div class="kg-card">
+  <img class="kg-seal" src="assets/img/ui/seal-gold.webp" alt="">
+  <div class="kg-line"><b>ราชาเป็ด</b>“เยี่ยมมาก เชฟปัง! ถาดหลวงสี่สูตรอร่อยสมเป็นเชฟของวัง ข้าขอมอบตราหลวงให้เจ้า”<small>Splendid, Chef Pang! A royal seal for you.</small></div>
+  <button id="btn-kg-ok" class="btn plank">ขอบพระคุณ!<small>Thank you!</small></button>
+</div></div>
+<div id="unlock" class="modal hide"><div class="ul-card">
+  <img class="ul-crown" src="assets/img/hats-2.webp" alt="">
+  <h2>ราชาเป็ดประทับใจมาก! ตำราเล่มต่อไปรอเชฟปังอยู่</h2>
+  <div class="ul-books">บึงบัว · ทุ่งข้าวสาลี · ป่าเห็ด · ปราสาทราชาเป็ด</div>
+  <div class="ul-sub">80 ด่าน · 16 สูตรใหม่ · เป็ดลูกค้าใหม่</div>
+  <div class="ul-price">จ่ายครั้งเดียว ได้เล่ม 2–5 ตลอดไป</div>
+  <div class="ul-c1">เล่ม 6–15 จะขายแยกเล่มละ ฿99 เมื่อทำเสร็จแล้วเท่านั้น (ไม่ขายล่วงหน้า)</div>
+  <button id="ul-buy" class="btn plank big"></button>
+  <button id="ul-later" class="btn cream">ไว้ก่อน เล่นเล่ม 1 ต่อ<small>Maybe later</small></button>
+  <button id="ul-restore" class="tut-link">เคยซื้อแล้ว? กู้การซื้อคืน</button>
+</div></div>
 
 <div id="loading"><div class="ld-card"><div class="ld-duck"></div><div class="ld-th">กำลังอุ่นเตา…</div><small>Warming up the oven…</small><div class="ld-bar"><i id="load-fill"></i></div></div></div>
 

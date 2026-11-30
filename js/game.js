@@ -1,10 +1,14 @@
 import { GAME_TITLE, TAGLINE_TH, TAGLINE_EN, VERSION, STORAGE_KEY, PAL, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
-import { TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, DECOR_POS, firstDayOf, MODES, difficulty, dailyGoalFor, CORNERS } from "./content.js";
+import { TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder } from "./content.js";
+import { BOOK, PAGES, ZONES, ZONE_RECT, SHELF } from "./levels/book01.js";
+import { PERKS, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
+import { questState, questEvent, questText, progressOf, allDone, REWARD, dateStr } from "./quests.js";
+import { fx, fxInit, fxUpdate, fxDraw, fxCount, fxReduced, fxQuality, fxClear, FX_MAX } from "./fx.js";
+import { prepareTiers, composite } from "./cookbook.js";
+import { getStorePrice, restorePurchases, parentalGate, TIPS } from "./store.js";
 import { clamp, lerp, TAU, easeOutBack, easeInOutCubic, rng, spring, makeCanvas, rgba } from "./util.js";
 import { renderPizza, drawFire, drawGlow, drawPeel, drawPlate, drawHeart, drawSparkle, drawRays, drawDuckSprite, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
 import { IMG, BOWL, preload, imgURL } from "./assets.js";
-import { DAILY_GOALS } from "./content.js";
-const DAILY_GOALS_BY_ID = Object.fromEntries(DAILY_GOALS.map((g) => [g.id, g]));
 import { Audio } from "./audio.js";
 
 const $ = (s) => document.querySelector(s);
@@ -17,33 +21,71 @@ const audio = new Audio();
 // v5 adds: days {n: bestStars}, best {n: bestTotal}, owned {itemId}, hat / plate (equipped), decorOff {itemId}
 const DEFAULT_SAVE = { coins: 0, xp: 0, done: {}, served: 0, vol: 0.45, muted: false, music: true, haptics: true,
   days: {}, best: {}, owned: {}, hat: "hat-classic", plate: "plate-classic", decorOff: {},
-  // v5b: mode easy|challenge, first-play tutorial {seen, off}, daily goal {date, id, prog, done}, corner = active festival id
-  mode: "easy", tut: { seen: {}, off: false }, daily: null, corner: null, chefHi: false };
+  // v5b: first-play tutorial {seen, off}, corner = active festival id
+  tut: { seen: {}, off: false }, corner: null, chefHi: false,
+  // v5c: days = Book 1 level index → best stars; decorEq = equipped decor (perk slot); quests = daily decree state;
+  // bonusStars = quest stars (star corners only); paid = coins already paid per order key (retry-safe);
+  // unlockSeen = the L20 unlock card was shown once; reduceMotion; ver
+  decorEq: "decor-none", quests: null, bonusStars: 0, paid: {}, unlockSeen: false, reduceMotion: false, ver: "5c" };
 let save = structuredClone(DEFAULT_SAVE);
+// v5/v5b → v5c silent migration: one mode (drop mode), 12 days → 20 levels (progress kept proportionally),
+// renamed shop items become tier-1 perk items, the old single daily goal is dropped (decrees replace it).
+function migrate(o) {
+  const out = { ...structuredClone(DEFAULT_SAVE), ...o };
+  if (!o.tut) out.tut = { seen: {}, off: (o.served || 0) > 0 };
+  if (o.ver !== "5c") {
+    delete out.mode; delete out.daily;
+    const old = o.days || {}; let k = 0; while (old[k + 1] >= 1) k++;
+    const nd = {}, cleared = Math.min(20, Math.floor((k * 20) / 12));
+    for (let j = 1; j <= cleared; j++) nd[j] = Math.max(1, old[Math.min(12, Math.ceil((j * 12) / 20))] || 1);
+    out.days = nd; out.best = {};
+    const own = {};
+    for (const id in o.owned || {}) { const nid = SHOP_RENAME[id] || id; if (SHOP.find((i) => i.id === nid)) own[nid] = PERKS[nid] ? 1 : true; }
+    out.owned = own;
+    out.hat = SHOP_RENAME[o.hat] || o.hat || "hat-classic"; out.plate = SHOP_RENAME[o.plate] || o.plate || "plate-classic";
+    if (!SHOP.find((i) => i.id === out.hat) || !(own[out.hat] || out.hat === "hat-classic")) out.hat = "hat-classic";
+    if (!SHOP.find((i) => i.id === out.plate) || !(own[out.plate] || out.plate === "plate-classic")) out.plate = "plate-classic";
+    if (own["decor-lantern"]) out.decorEq = "decor-lantern";
+    out.ver = "5c";
+  }
+  return out;
+}
 try {
   const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw) { const o = JSON.parse(raw); save = { ...structuredClone(DEFAULT_SAVE), ...o }; if (!o.tut) save.tut = { seen: {}, off: (o.served || 0) > 0 }; } // v5 players already know the steps
+  if (raw) save = migrate(JSON.parse(raw));
 } catch (e) { /* private mode */ }
 function persist() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 const unlockedDay = () => { let n = 1; while (save.days[n] >= 1) n++; return n; }; // next day opens with ≥1 star
 const shopItem = (id) => SHOP.find((i) => i.id === id);
 const owns = (id) => !!save.owned[id] || shopItem(id)?.price === 0;
+const getPerk = (stat) => getPerkFrom(save, stat);
+const LV = (n) => BOOK.levels[Math.min(n, DAY_COUNT) - 1];
+const levelStars = () => Object.entries(save.days).reduce((a, [k, v]) => a + (+k <= DAY_COUNT ? v || 0 : 0), 0);
+const reduced = () => save.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const hatImg = () => { const it = shopItem(save.hat); return it && it.img ? IMG[it.img] : null; };
 const plateKey = () => shopItem(save.plate)?.img || "plate";
-const totalStars = () => Object.values(save.days).reduce((a, v) => a + (v || 0), 0);
+const totalStars = () => levelStars() + (save.bonusStars || 0); // star corners count quest bonus stars too
 const cornerOpen = (c) => totalStars() >= c.stars;
 const activeCorner = () => { const c = CORNERS.find((k) => k.id === save.corner); return c && cornerOpen(c) ? c : null; };
-// difficulty knobs of the day being played (mode is fixed when the day starts)
-const DF = () => (G.day && G.day.diff) || difficulty(dayDef(1), "easy");
-// ── v5b daily goal: one small goal per real calendar day (local date) ──
-let todayOverride = null;
-const todayStr = () => { if (todayOverride) return todayOverride; const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-function daily() {
-  const t = todayStr();
-  if (!save.daily || save.daily.date !== t) { const g = dailyGoalFor(t, unlockedDay()); save.daily = { date: t, id: g.id, prog: 0, done: false }; persist(); }
-  const g = DAILY_GOALS_BY_ID[save.daily.id] || dailyGoalFor(t, 1);
-  return { ...save.daily, goal: g };
+// difficulty knobs of the level being played (one mode; perks applied once when the level starts)
+const DF = () => (G.day && G.day.diff) || difficulty(dayDef(1));
+function withPerks(D) {
+  const out = { ...D, bake: D.bake.slice() };
+  out.tol = D.tol * (1 + getPerk("doughTol"));
+  const w = getPerk("bakeWindow"), c = (D.bake[0] + D.bake[1]) / 2, h = (D.bake[1] - D.bake[0]) / 2 * (1 + w);
+  out.bake = [+(c - h).toFixed(3), +(c + h).toFixed(3)];
+  return out;
 }
+// ── v5c daily decrees (js/quests.js): what the player has unlocked decides which quests are doable ──
+let todayOverride = null;
+const todayStr = () => todayOverride || dateStr();
+function questCtx() {
+  const un = unlockedDay(), tops = new Set(), ducks = new Set(), reqs = new Set(), recipes = [];
+  for (let n = 1; n <= Math.min(un, DAY_COUNT); n++) { const d = dayDef(n); d.tops.forEach((t) => tops.add(t)); d.cust.forEach((c) => ducks.add(c)); d.reqs.forEach((r) => reqs.add(r)); }
+  BOOK.levels.forEach((L) => { if (L.unlocks && save.days[L.index] >= 1) recipes.push(L.unlocks); });
+  return { unlocked: un, tops, ducks, reqs, recipes, festival: CORNERS.some((c) => totalStars() >= c.stars) };
+}
+function quests() { const Q = questState(save, questCtx(), todayStr()); return Q; }
 
 // ── haptics (feature-detected; iOS Safari has none → visuals+audio always paired) ──
 const canVibrate = typeof navigator.vibrate === "function";
@@ -146,11 +188,14 @@ function bg(name) {
     const r = L.bgShop, im = IMG["bg-shop-front"];
     g.drawImage(im, r.x, r.toY(BG.shop.frontTop), im.width * r.k, im.height * r.k);
   } else if (name === "oven") { const r = L.bgOven; g.drawImage(IMG["bg-oven"], r.x, r.y, r.w, r.h); }
-  else if (name === "dio") { // shop scene: whole shop as a diorama at the top + decor placed in it
+  else if (name === "book") { // cookbook: warm dark desk behind the book
+    const e = extents(), gr = g.createRadialGradient(195, (e.y0 + e.y1) * 0.35, 20, 195, (e.y0 + e.y1) * 0.4, (e.y1 - e.y0) * 0.8);
+    gr.addColorStop(0, "#5b3a29"); gr.addColorStop(1, "#2c1b14"); g.fillStyle = gr; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
+  } else if (name === "dio") { // shop scene: whole shop as a diorama at the top + decor placed in it
     const r = L.bgShop; g.drawImage(IMG["bg-shop"], r.x, r.y, r.w, r.h);
     const d = L.bgDio; g.drawImage(IMG["bg-shop"], d.x, d.y, d.w, d.h);
   }
-  if (name !== "counter") vignette(g, extents());
+  if (name !== "counter" && name !== "book") vignette(g, extents());
   G.bgs[name] = c;
   return c;
 }
@@ -240,7 +285,7 @@ const covRad = () => G.pizza.dough * DF().covK;
 
 // ── particles ──────────────────────────────────────────────
 function emit(type, x, y, o = {}) {
-  if (parts.length > 400) parts.shift();
+  if (parts.length + fxCount() >= FX_MAX) { if (!parts.length) return; parts.shift(); } // v5c: ≤ 40 particles on screen in total
   parts.push({ type, x, y, vx: o.vx || 0, vy: o.vy || 0, g: o.g || 0, life: 0, max: o.max || 1, size: o.size || 1, rot: o.rot || 0, vr: o.vr || 0, col: o.col || "#fff", drag: o.drag || 0, tx: o.tx, ty: o.ty });
 }
 function burst(type, x, y, n, sp = 120, o = {}) {
@@ -399,6 +444,12 @@ function reqIcon(r) {
 function orderChips() {
   if (!G.order) return;
   const need = G.order.need, counts = toppingCounts(), live = G.step >= 3;
+  if (G.memory) { // memory decree: no counts are shown, only a '?' memory card
+    const reqs = G.order.reqs.map((r) => `<span class="chip req">${reqIcon(r)}<em>${reqText(r).th}</em></span>`);
+    $("#o-chips").innerHTML = `<span class="chip mem"><b>?</b><em>วางจากความจำ</em></span>` + reqs.join("");
+    const oh = $("#order").offsetHeight; if (oh) $("#instr").style.top = Math.round(G.st + Math.max(58, oh) + 8) + "px";
+    return;
+  }
   const chips = Object.entries(need).map(([t, n]) => {
     const have = counts[t] || 0;
     const cls = live ? (have === n ? "ok" : have > n ? "over" : "") : "";
@@ -438,7 +489,7 @@ const starSVG = (on, cls = "star") => `<svg class="${cls}" viewBox="0 0 48 48"><
 // ── buttons: squash/overshoot + click sound ─────────────────
 function wireBtn(id, fn) {
   const el = $(id);
-  el.addEventListener("pointerdown", (e) => { e.stopPropagation(); el.classList.remove("pop"); el.classList.add("press"); audio.tap(); buzz(6); });
+  el.addEventListener("pointerdown", (e) => { e.stopPropagation(); el.classList.remove("pop"); el.classList.add("press"); audio.tap(); buzz(6); tapRipple(e); });
   const release = () => { if (el.classList.contains("press")) { el.classList.remove("press"); animIn(el, "pop"); } };
   el.addEventListener("pointerup", release);
   el.addEventListener("pointerleave", () => el.classList.remove("press"));
@@ -482,13 +533,13 @@ function drawTrans(c) {
 // ── scenes ─────────────────────────────────────────────────
 const COOK = ["#hud", "#order", "#instr"];
 const UI_SETS = {
-  title: ["#title-ui", "#hud"], map: ["#hud", "#map"], shop: ["#hud", "#shop"], dayend: ["#hud", "#dayend"],
+  title: ["#title-ui", "#hud"], cookbook: ["#cookbook"], shop: ["#hud", "#shop"], dayend: ["#hud", "#dayend"],
   order: ["#hud"],
   dough: [...COOK, "#bottom"], sauce: [...COOK, "#bottom"], cheese: [...COOK, "#bottom"],
   toppings: [...COOK, "#bottom", "#tray-labels"], oven: COOK, slice: [...COOK, "#bottom"],
   serve: ["#hud"], result: ["#hud"],
 };
-const ALL_UI = ["#title-ui", "#hud", "#order", "#instr", "#bottom", "#tray-labels", "#btn-pull", "#bubble", "#btn-take", "#result", "#map", "#intro", "#dayend", "#shop", "#say"];
+const ALL_UI = ["#title-ui", "#hud", "#order", "#instr", "#bottom", "#tray-labels", "#btn-pull", "#bubble", "#btn-take", "#result", "#cookbook", "#intro", "#dayend", "#shop", "#say", "#btn-peek", "#mem-peek"];
 const STEP_SCENES = ["dough", "sauce", "cheese", "toppings", "oven", "slice"];
 
 function enterScene(name) {
@@ -497,7 +548,7 @@ function enterScene(name) {
   (UI_SETS[name] || []).forEach((id) => show(id, true));
   $("#btn-done").classList.remove("pulse");
   // coin pill opens the shop only from calm screens (never mid-pizza)
-  $("#coins").classList.toggle("tappable", ["title", "map", "dayend"].includes(name));
+  $("#coins").classList.toggle("tappable", ["title", "cookbook", "dayend"].includes(name));
   show("#timer", STEP_SCENES.includes(name) && !!(G.day && G.day.def.time));
   if (G.tut) tutHide();
   show("#chef-say", false);
@@ -513,11 +564,22 @@ function startCustomer() {
   G.cust = makeDuck({ sprite: def.sprite, pitch: def.pitch }, 470, G.L.counterY + 72, 1.12);
   G.cust.def = def;
   G.cust.tx = CUST_X; G.cust.walking = true;
-  fillBubble(def, order);
-  layoutCustomer();
-  layoutTrays();
   G.pizza = newPizza(save.served * 7 + 3);
   G.pizza.dirty = true;
+  // v5c memory quest: the armed decree turns this order into a memory order (preview → hide → place from memory)
+  G.memory = null; G.memResult = null;
+  if (G.memArm) {
+    const A = G.memArm; G.memArm = null; G.memLast = A;
+    if (A.recipe && RECIPES[A.recipe] && Object.keys(RECIPES[A.recipe].need).every((t) => G.day.def.tops.includes(t))) {
+      const o = buildOrder(G.day.def, order.cust, A.recipe, [], rng(7)); Object.assign(order, o); G.order = order;
+    }
+    const base = A.previewS || (G.day.n > 10 ? 4 : 5);
+    G.memory = { previewS: base + getPerk("memoryPreviewS"), peeks: 0, targets: memTargets(order.need, save.served * 13 + G.day.n), qid: A.qid };
+  }
+  // herb pot perk: some orders get a free bonus herb (+points when the toppings are right)
+  const hc = getPerk("bonusToppingChance"); G.herb = hc && Math.random() < hc ? 2 + (tierOf(save, "decor-herb") || 1) : 0;
+  layoutTrays();
+  fillBubble(def, order); layoutCustomer();
   G.step = -1;
   G.score = null;
   G.lastSay = 0;
@@ -542,6 +604,52 @@ function fillBubble(def, order) {
   $("#rc-items").innerHTML = items.join("");
   $("#rc-reqs").innerHTML = order.reqs.map((r) => { const t = reqText(r); return `<div class="rq">${reqIcon(r)}<span>${t.th}<small>${t.en}</small></span></div>`; }).join("");
   $("#rc-reqs").classList.toggle("hide", !order.reqs.length);
+  const mem = !!G.memory;
+  $("#bubble").classList.toggle("memory", mem);
+  if (mem) { $("#b-line").textContent = "จำหน้าพิซซ่านี้ให้ดีนะ! เดี๋ยวจะซ่อนแล้ว"; $("#b-line-en").textContent = "Memory decree: remember the toppings!"; drawMemPreview($("#mem-cv")); $("#mem-q").classList.add("hide"); $("#mem-n").textContent = Math.ceil(G.memory.previewS); }
+}
+// ── v5c memory quest helpers ──
+function memTargets(need, seed) {
+  const R = rng(seed), out = [];
+  for (const t in need) for (let i = 0; i < need[t]; i++) {
+    let best = null, bd = -1;
+    for (let k = 0; k < 18; k++) { const a = R() * TAU, q = Math.sqrt(R()) * 0.7, u = Math.cos(a) * q, v = Math.sin(a) * q; let md = 9; out.forEach((o) => { md = Math.min(md, Math.hypot(o.u - u, o.v - v)); }); if (md > bd) { bd = md; best = { type: t, u, v, rot: R() * TAU }; } }
+    out.push(best);
+  }
+  return out;
+}
+function drawMemPreview(cvEl) {
+  const c = cvEl.getContext("2d"), W = cvEl.width, r = W * 0.45, cx = W / 2;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W);
+  c.fillStyle = "#DEB068"; c.strokeStyle = PAL.outline; c.lineWidth = 5; circ(c, cx, cx, r); c.fill(); c.stroke();
+  c.fillStyle = "#C9442F"; circ(c, cx, cx, r * 0.86); c.fill();
+  c.fillStyle = "rgba(255,240,205,.92)"; const R = rng(3);
+  for (let i = 0; i < 26; i++) { const a = R() * TAU, q = Math.sqrt(R()) * r * 0.74; c.beginPath(); c.ellipse(cx + Math.cos(a) * q, cx + Math.sin(a) * q, r * 0.13, r * 0.1, R() * 3, 0, TAU); c.fill(); }
+  const k = r / 1; // targets are in pizza units (dough radius ≈ 1)
+  G.memory.targets.forEach((t) => drawToppingSprite(c, t.type, cx + t.u * k * 0.98, cx + t.v * k * 0.98, G.pizza.topR * k * 1.05, t.rot));
+}
+function memScore() {
+  const M = G.memory, P = G.pizza, used = new Set(), tolR = 0.24;
+  let sum = 0;
+  for (const t of M.targets) {
+    let bi = -1, bd = 9;
+    P.toppings.forEach((p, i) => { if (p.type !== t.type || used.has(i)) return; const d = Math.hypot(p.x - t.u, p.y - t.v); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0) { used.add(bi); sum += clamp(1 - Math.max(0, bd - tolR) / tolR); }
+  }
+  const acc = M.targets.length ? Math.round((sum / M.targets.length) * 100) : 0;
+  const cnt = toppingCounts(), need = G.order.need;
+  const countOk = Object.keys(need).every((t) => cnt[t] === need[t]) && Object.keys(cnt).every((t) => t in need);
+  const typesOk = Object.keys(need).every((t) => cnt[t] > 0) && Object.keys(cnt).every((t) => t in need);
+  return { acc, countOk, typesOk, types: Object.keys(need).length, peeks: M.peeks };
+}
+function peekMemory() {
+  const M = G.memory; if (!M || G.scene !== "toppings") return;
+  M.peeks++;
+  drawMemPreview($("#mem-peek-cv"));
+  $("#mem-peek-note").textContent = M.peeks === 1 ? "ดูซ้ำฟรี 1 ครั้ง" : "ดูซ้ำ −5 คะแนน";
+  show("#mem-peek"); animIn($("#mem-peek"));
+  clearTimeout(G.peekT); G.peekT = setTimeout(() => show("#mem-peek", false), 1700);
+  $("#btn-peek small").textContent = "ครั้งต่อไป −5";
 }
 function layoutCustomer() {
   const d = G.cust; if (!d) return;
@@ -647,8 +755,13 @@ SCENES.order = {
       quackDuck(G.cust, true);
       const b = $("#bubble");
       show("#bubble"); layoutCustomer(); animIn(b);
-      setTimeout(() => { if (G.scene === "order") { show("#btn-take"); animIn($("#btn-take"), "pop"); } }, 450);
-      burst("sparkle", G.cust.x, G.cust.y - duckH(G.cust) * 0.8, 6, 90, { max: 0.6 });
+      if (G.memory) G.memT = G.memory.previewS; // the take button appears after the preview hides
+      else setTimeout(() => { if (G.scene === "order") { show("#btn-take"); animIn($("#btn-take"), "pop"); } }, 450);
+      fx("sparkle", G.cust.x, G.cust.y - duckH(G.cust) * 0.8, { n: 5, sp: 90 });
+    }
+    if (G.memory && G.memT > 0) {
+      G.memT -= dt; $("#mem-n").textContent = Math.max(0, Math.ceil(G.memT));
+      if (G.memT <= 0) { $("#mem-q").classList.remove("hide"); animIn($("#mem-q"), "pop"); audio.plink(0.9); show("#btn-take"); animIn($("#btn-take"), "pop"); }
     }
   },
   draw(c) { shopDynamic(c); },
@@ -718,7 +831,7 @@ SCENES.dough = {
     const P = G.pizza, L = G.L;
     G.ptr = { ...p, last: Math.hypot(p.x - L.px, p.y - L.py), acc: 0 };
     P.sqv += 2.2; P.dough = Math.min(doughTarget() + 0.16, P.dough + 0.01); P.wobble = Math.min(0.05, P.wobble + 0.015);
-    burst("flour", p.x, p.y, 5, 70, { max: 0.6, size: 1 });
+    fx("puff", p.x, p.y, { n: 3, sp: 55 });
     audio.squish(1 + (P.dough - 0.6) * 0.3); buzz(8);
     this.prog();
   },
@@ -733,7 +846,7 @@ SCENES.dough = {
       P.dough = Math.min(T + 0.12, P.dough + g);
       P.wobble = Math.min(0.06, P.wobble + g * 0.25);
       pt.acc += g;
-      if (pt.acc > 0.05) { pt.acc = 0; audio.squish(0.9 + P.dough * 0.3); buzz(5); emit("flour", p.x, p.y, { vx: (Math.random() - 0.5) * 60, vy: -30, max: 0.6, size: 0.8, drag: 2 }); }
+      if (pt.acc > 0.05) { pt.acc = 0; audio.squish(0.9 + P.dough * 0.3); buzz(5); fx("puff", p.x, p.y, { n: 1, sp: 30, size: 0.8 }); }
       this.prog();
     }
   },
@@ -763,9 +876,9 @@ SCENES.sauce = {
   },
   dab(u, v) {
     const P = G.pizza, d = P.dough, r = Math.hypot(u, v);
-    if (r > d * 0.95) { P.spill += 0.04; if (Math.random() < 0.3) emit("drop", G.L.px + u * G.L.R, G.L.py + v * G.L.R, { vx: u * 60, vy: v * 60, max: 0.5, col: PAL.tomato, drag: 4 }); return; }
+    if (r > d * (0.95 + getPerk("sauceRing"))) { P.spill += 0.04; if (Math.random() < 0.25) fx("drop", G.L.px + u * G.L.R, G.L.py + v * G.L.R, { n: 1, sp: 60, a: Math.atan2(v, u) }); return; }
     const g = P.sauceCv.getContext("2d");
-    const br = 0.15;
+    const br = 0.15 * (1 + getPerk("sauceSpeed")); // hat-bolt: a wider brush = faster sauce
     g.save();
     g.beginPath(); g.arc(256, 256, (d * 0.88 / PSPAN) * 512, 0, TAU); g.clip();
     const x = u2p(u), y = u2p(v), R = (br / PSPAN) * 512;
@@ -784,7 +897,7 @@ SCENES.sauce = {
     const len = Math.hypot(B.u - A.u, B.v - A.v);
     const n = Math.max(1, Math.ceil(len / 0.045));
     for (let i = 1; i <= n; i++) this.dab(lerp(A.u, B.u, i / n), lerp(A.v, B.v, i / n));
-    if (len > 0.02) { audio.swish(); }
+    if (len > 0.02) { audio.sauceA(); if (Math.random() < 0.18) fx("drop", b.x, b.y, { n: 1, sp: 110, vy: -60 }); if (Math.random() < 0.05) fx("splat", b.x + (Math.random() - 0.5) * 20, b.y + (Math.random() - 0.5) * 20, { size: 0.7 }); }
   },
   draw(c) {
     const L = G.L;
@@ -795,7 +908,7 @@ SCENES.sauce = {
       drawLadle(c, L.px + Math.cos(a) * L.R * 0.45, L.py + Math.sin(a) * L.R * 0.45, 0.6);
     }
   },
-  down(p) { G.ptr = { ...p }; this.dab(toU(p).u, toU(p).v); audio.swish(); buzz(5); G.pizza.sqv += 0.8; this.prog(); },
+  down(p) { G.ptr = { ...p }; this.dab(toU(p).u, toU(p).v); audio.sauceA(); buzz(5); G.pizza.sqv += 0.8; this.prog(); },
   move(p) {
     const pt = G.ptr; if (!pt) return;
     this.stroke(pt, p); pt.x = p.x; pt.y = p.y;
@@ -846,7 +959,6 @@ SCENES.cheese = {
           const a = Math.random() * TAU, q = Math.sqrt(Math.random()) * 0.2;
           P.falling.push({ u: c.u + Math.cos(a) * q, v: c.v + Math.sin(a) * q - 0.02, t: 0, dur: 0.18 + Math.random() * 0.12, rot: Math.random() * TAU, len: 0.05 + Math.random() * 0.04 });
         }
-        audio.sprinkle();
       }
     }
     if (P.lastBorn && G.t - P.lastBorn < 0.32) P.dirty = true; // patch fade-in
@@ -905,8 +1017,8 @@ SCENES.cheese = {
     const at = G.ptr || (P.cheeseAmt === 0 ? { x: L.px + Math.sin(G.t * 2) * L.R * 0.5, y: L.py - 10, hint: true } : null);
     if (at) drawCheeseBlock(c, at.x, at.y - 40, at.hint ? 0.6 : 1);
   },
-  down(p) { G.ptr = { ...p, t0: G.t }; G.emitT = 0.03; buzz(5); },
-  move(p) { if (G.ptr) { G.ptr.x = p.x; G.ptr.y = p.y; } },
+  down(p) { G.ptr = { ...p, t0: G.t }; G.emitT = 0.03; buzz(5); audio.cheeseA(); },
+  move(p) { if (G.ptr) { if (Math.hypot(p.x - G.ptr.x, p.y - G.ptr.y) > 1.5) audio.cheeseA(); G.ptr.x = p.x; G.ptr.y = p.y; } }, // one grater stroke per ≥90 ms of movement
   up() {
     // quick taps barely drop any cheese: remind the player it's press-and-hold
     if (G.ptr && G.t - G.ptr.t0 < 0.22 && (!G.holdHintT || G.t - G.holdHintT > 4)) { G.holdHintT = G.t; toast("กดค้างไว้นะ แล้วค่อยลาก", "Press and hold, then drag", "warn"); }
@@ -925,13 +1037,17 @@ function drawCheeseBlock(c, x, y, a) {
 
 // TOPPINGS ────────
 SCENES.toppings = {
-  enter() { setInstr("toppings"); G.pizza.stage = "toppings"; G.pizza.shredA = 1; G.held = null; layoutTrays(); orderChips(); this.prog(); },
+  enter() {
+    setInstr("toppings"); G.pizza.stage = "toppings"; G.pizza.shredA = 1; G.held = null; layoutTrays(); orderChips(); this.prog();
+    if (G.memory) { show("#btn-peek"); $("#btn-peek small").textContent = G.memory.peeks ? "ครั้งต่อไป −5" : "ฟรี 1 ครั้ง"; $("#i-th").textContent = "วางท็อปปิ้งจากความจำ ให้ครบและตรงที่"; $("#i-en").textContent = "Place the toppings from memory"; }
+  },
   prog() {
     const rec = G.order.need, cnt = toppingCounts();
     let m = 0, tot = 0, extra = 0, wrong = 0;
     for (const t in rec) { m += Math.min(cnt[t] || 0, rec[t]); tot += rec[t]; extra += Math.max(0, (cnt[t] || 0) - rec[t]); }
     for (const t in cnt) if (!(t in rec)) wrong += cnt[t];
     G.pizza.topStats = { m, tot, extra, wrong };
+    if (G.memory) { const placed = G.pizza.toppings.length; setProgress(placed / tot, placed / tot >= 0.5); orderChips(); return; }
     const perfect = m === tot && extra === 0 && wrong === 0;
     setProgress(m / tot, m / tot >= 0.5);
     $("#btn-done").classList.toggle("pulse", perfect);
@@ -944,6 +1060,7 @@ SCENES.toppings = {
     const st = G.pizza.topStats;
     // v5: off-recipe pieces left on the pizza clearly cost points (−15 each on the toppings part) and are listed on the result
     G.pizza.scores.toppings = clamp(st.m / st.tot - 0.07 * st.extra - 0.15 * st.wrong);
+    if (G.memory) { G.memResult = memScore(); G.pizza.scores.toppings = clamp(0.5 * G.pizza.scores.toppings + 0.5 * G.memResult.acc / 100); show("#btn-peek", false); show("#mem-peek", false); }
     G.pizza.offRecipe = Object.fromEntries(Object.entries(toppingCounts()).filter(([t]) => !(t in G.order.need)));
     G.held = null;
     say(st.m === st.tot && !st.wrong && !st.extra ? "good" : "oops", true);
@@ -969,7 +1086,7 @@ SCENES.toppings = {
     // trays
     const rec = G.order.need;
     L.trays.forEach((t, i) => {
-      const needed = t.type in rec;
+      const needed = t.type in rec && !G.memory;
       c.save(); c.translate(t.x, t.y);
       const bw = L.bowlW, im = BOWL[t.type]; if (!im) { c.restore(); return; }
       const bh = bw * im.height / im.width;
@@ -980,7 +1097,7 @@ SCENES.toppings = {
         const bx = bw * 0.375, by = -bh * 0.4;
         c.fillStyle = PAL.mint; c.strokeStyle = "rgba(107,62,42,.8)"; c.lineWidth = 2; circ(c, bx, by, 9); c.fill(); c.stroke();
         c.strokeStyle = "#fff"; c.lineWidth = 2.6; c.beginPath(); c.moveTo(bx - 4.5, by); c.lineTo(bx - 1, by + 3.5); c.lineTo(bx + 4.5, by - 3); c.stroke();
-      } else if (G.order.reqs.some((r) => r.top === t.type || (r.type === "nospicy" && TOPPINGS[t.type].spicy))) {
+      } else if (!G.memory && G.order.reqs.some((r) => r.top === t.type || (r.type === "nospicy" && TOPPINGS[t.type].spicy))) {
         const bx = bw * 0.375, by = -bh * 0.4; // "customer said no" badge
         c.fillStyle = PAL.deepCoral; c.strokeStyle = "rgba(107,62,42,.8)"; c.lineWidth = 2; circ(c, bx, by, 9); c.fill(); c.stroke();
         c.strokeStyle = "#fff"; c.lineWidth = 2.6; c.beginPath(); c.moveTo(bx - 3.5, by - 3.5); c.lineTo(bx + 3.5, by + 3.5); c.moveTo(bx + 3.5, by - 3.5); c.lineTo(bx - 3.5, by + 3.5); c.stroke();
@@ -1039,8 +1156,9 @@ SCENES.toppings = {
     const rec = G.order.need;
     const cnt = toppingCounts();
     const px = L.px + u * L.R, py = L.py + v * L.R;
+    if (G.memory) { audio.toppingA(TOP_PITCH[type] || 1); buzz(10); fx("pop", px, py, { size: 0.8 }); this.prog(); return; } // from memory: no hints
     if (!(type in rec)) {
-      emit("x", px, py, { max: 0.8 }); audio.error(); buzz([20, 40, 20]);
+      emit("x", px, py, { max: 0.8 }); audio.wrongA(); buzz([20, 40, 20]);
       const asked = G.order.reqs.find((r) => r.top === type || (r.type === "nospicy" && TOPPINGS[type].spicy));
       if (asked) toast(reqText(asked).th + "!", "The customer said no!", "warn");
       else toast("ไม่อยู่ในสูตร ลากออกนะ", "Not in the recipe · drag it off", "warn");
@@ -1048,8 +1166,8 @@ SCENES.toppings = {
       setTimeout(() => { const ch = document.querySelector("#o-chips"); if (ch) animIn(ch, "shake"); }, 0);
     } else {
       const pitch = TOP_PITCH[type] || 1;
-      audio.pop(pitch); audio.plink(pitch * (1 + Math.min(cnt[type], rec[type]) * 0.04)); buzz(10);
-      burst("sparkle", px, py, 3, 60, { max: 0.45, size: 0.7 });
+      audio.toppingA(pitch); if (cnt[type] <= rec[type]) audio.correctA(cnt[type]); buzz(10);
+      fx("pop", px, py, { size: 0.9 }); fx("sparkle", px, py, { n: 2, sp: 60, size: 0.8 });
       if (cnt[type] > rec[type]) toast("เกินสูตรแล้ว", "Too many!", "warn");
     }
     this.prog();
@@ -1087,7 +1205,7 @@ SCENES.oven = {
       ov.k = Math.min(1, ov.k + dt * 2.6);
       ov.y = lerp(ov.y0, mouthY, easeInOutCubic(ov.k));
       if (ov.k >= 1) {
-        ov.phase = "bake"; audio.thud(); audio.fireStart(); buzz(25); G.shake = 4;
+        ov.phase = "bake"; audio.thud(); audio.fireStart(); buzz(25); G.shake = reduced() ? 0 : 4;
         if (G.tut) tutHide();
         setTimeout(() => { if (G.scene === "oven" && G.ov.phase === "bake") tutShow("oven2"); }, 600);
         setInstr("oven2"); show("#btn-pull"); animIn($("#btn-pull"), "pop");
@@ -1101,14 +1219,14 @@ SCENES.oven = {
       if (prev < Z.lo && P.bake >= Z.lo) { audio.plink(1.5); buzz(12); toast(hasReq("crisp") ? "อีกนิดให้กรอบ…" : "ตอนนี้แหละ!", hasReq("crisp") ? "A bit more for crispy…" : "Now!"); }
       if (hasReq("crisp") && prev < Z.clo && P.bake >= Z.clo) { audio.plink(1.8); buzz(12); toast("กรอบแล้ว เอาออก!", "Crispy now!"); }
       if (prev < Z.hi && P.bake >= Z.hi) { audio.error(); toast("รีบเอาออก!", "Take it out!", "warn"); }
-      if (P.bake > 0.55 && Math.random() < dt * 5) emit("steam", L.px + (Math.random() - 0.5) * 120, mouthY - 30, { vy: -40, vx: (Math.random() - 0.5) * 20, max: 1.4, size: 1 });
+      if (P.bake > 0.55 && Math.random() < dt * 3) fx("steam", L.px + (Math.random() - 0.5) * 120, mouthY - 30, { size: 0.9 });
       if (P.bake > BAKE.burnt && Math.random() < dt * 8) emit("smoke", L.px + (Math.random() - 0.5) * 100, mouthY - 40, { vy: -50, vx: (Math.random() - 0.5) * 30, max: 1.6, size: 1 });
       if (P.bake >= BAKE.max) this.pull();
     } else if (ov.phase === "out") {
       ov.outT += dt;
       ov.y = lerp(mouthY, L.peelY, easeOutBack(clamp(ov.outT / 0.55)));
       // v4 quick win: hot pizza keeps steaming on the peel
-      if (ov.outT > 0.35 && Math.random() < dt * 16) emit("steam", L.px + (Math.random() - 0.5) * L.R * 1.1, ov.y - 6 + (Math.random() - 0.5) * L.R * 0.4, { vy: -34 - Math.random() * 20, vx: (Math.random() - 0.5) * 12, max: 1.1 + Math.random() * 0.6, size: 0.8 + Math.random() * 0.5 });
+      if (ov.outT > 0.35 && Math.random() < dt * 6) fx("steam", L.px + (Math.random() - 0.5) * L.R * 1.1, ov.y - 10 + (Math.random() - 0.5) * L.R * 0.3, { size: 1 });
       if (ov.outT > 1.5 && !ov.done) { ov.done = true; nextStep(); }
     }
   },
@@ -1122,14 +1240,14 @@ SCENES.oven = {
     P.dirty = true;
     const L = G.L, crisp = hasReq("crisp");
     if (s === 1) {
-      ov.zone = "perfect"; audio.ding(); buzz([15, 40, 15, 40, 30]); setTimeout(() => burst("sparkle", L.px, L.peelY, 16, 200, { max: 0.9, size: 1.3 }), 300);
+      ov.zone = "perfect"; audio.ding(); buzz([15, 40, 15, 40, 30]); setTimeout(() => { fx("sparkle", L.px, L.peelY - 20, { n: 6, sp: 170, size: 1.2 }); fx("twinkle", L.px, L.peelY - 20, { n: 4, sp: 120, size: 1.1 }); }, 300);
       if (crisp && !P.crispOk) toast("สุกดี แต่ยังไม่กรอบพิเศษ", "Good, but not extra crispy", "warn"); else toast(crisp ? "กรอบกำลังดี!" : "สุกกำลังดี!", crisp ? "Perfectly crispy!" : "PERFECT bake!");
     }
     else if (b < Z.lo) { ov.zone = "under"; toast("ยังไม่ค่อยสุกนะ", "A little underbaked", "warn"); audio.error(); }
     else if (b <= BAKE.burnt) { ov.zone = "over"; toast("เกรียมไปนิด…", "A bit overdone", "warn"); audio.error(); }
     else { ov.zone = "burnt"; toast("ไหม้แล้ว…", "Oops, burnt", "warn"); audio.error(); for (let i = 0; i < 8; i++) setTimeout(() => emit("smoke", L.px + (Math.random() - 0.5) * 120, L.peelY - 20, { vy: -60, max: 1.5 }), i * 80); }
     setTimeout(() => { if (G.scene === "oven") say(s === 1 && (!crisp || P.crispOk) ? "good" : "oops", true); }, 650);
-    setTimeout(() => { for (let i = 0; i < 8; i++) emit("steam", L.px + (Math.random() - 0.5) * 140, L.peelY - 10, { vy: -50, vx: (Math.random() - 0.5) * 20, max: 1.5, size: 1.2 }); }, 450);
+    setTimeout(() => { for (let i = 0; i < 4; i++) fx("steam", L.px + (Math.random() - 0.5) * 140, L.peelY - 14, { size: 1.15 }); if (!reduced()) G.shake = Math.max(G.shake, 4); }, 450); // one gentle bump
   },
   draw(c) {
     const L = G.L, ov = G.ov, P = G.pizza, O = L.ovenC;
@@ -1282,7 +1400,7 @@ SCENES.slice = {
     if (off > L.R * 0.45 || proj < 0.1 || proj > 0.9 || Math.min(d0, d1) > L.R * 1.6) { toast("ลองปาดให้ผ่านกลางพิซซ่า", "Cut through the middle", "warn"); audio.error(); return; }
     let ang = Math.atan2(dy, dx); if (ang < 0) ang += Math.PI; if (ang >= Math.PI) ang -= Math.PI;
     P.cuts.push({ ang, off: off / L.R });
-    audio.chop(); buzz(18); G.shake = 5; P.sqv += 1.2;
+    audio.chop(); buzz(18); G.shake = reduced() ? 0 : 5; P.sqv += 1.2;
     for (let i = 0; i < 10; i++) {
       const k = Math.random() * 2 - 1;
       emit("crumb", L.px + Math.cos(ang) * L.R * k, L.py + Math.sin(ang) * L.R * k, { vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 60, g: 320, max: 0.7, col: Math.random() < 0.5 ? "#DEB068" : "#F6DC93", size: 0.8, rot: Math.random() * 6, vr: 8 });
@@ -1342,6 +1460,8 @@ function sliceScore() {
     dev += Math.abs(g - ideal);
   }
   const avgOff = P.cuts.reduce((s, k) => s + k.off, 0) / n;
+  // plate-daisy perk: forgive one small slip per pizza (the worst gap, up to N degrees)
+  const fg = getPerk("forgiveSliceDeg"); if (fg) { let worst = 0; for (let i = 0; i < rays.length; i++) { const g = (i + 1 < rays.length ? rays[i + 1] : rays[0] + TAU) - rays[i]; worst = Math.max(worst, Math.abs(g - ideal)); } dev = Math.max(0, dev - Math.min(worst, fg * Math.PI / 180) * 2); }
   return sliceScoreF(n, sliceCuts(), dev, avgOff, DF());
 }
 // ── v5b pure scoring helpers (shared by the game and the balance check hook) ──
@@ -1383,22 +1503,37 @@ SCENES.serve = {
     let base = 0; for (const k in WEIGHTS) base += WEIGHTS[k] * sub[k];
     const reqs = judgeRequests(P);
     const pen = reqs.filter((q) => !q.ok).length * REQ_PENALTY;
-    const total = Math.max(0, Math.round(base) - pen);
+    const M = G.memory ? (G.memResult || memScore()) : null;
+    const peekPen = M ? Math.max(0, M.peeks - 1) * 5 : 0; // one free peek, then −5 each
+    let total = Math.max(0, Math.round(base) - pen - peekPen);
     const st = P.topStats || { m: 0, tot: 1 };
+    // perks (clamped): plate score bonus + herb pot bonus ≤ +5 points in total
+    let perkPts = Math.round(total * getPerk("scoreBonusPct"));
+    if (G.herb && st.m >= st.tot && !st.wrong) perkPts += G.herb;
+    perkPts = Math.min(5, perkPts); total = Math.min(100, total + perkPts);
     const burnt = P.bake > bakeZone().hi + 0.06, raw = P.bake < bakeZone().lo - 0.25;
-    const complete = st.m >= st.tot && !raw && P.cuts.length > 0;
+    const complete = (M ? M.typesOk : st.m >= st.tot) && !raw && P.cuts.length > 0;
     const tier = reactionTier(total, burnt, complete);
-    let stars = total >= D.stars[2] ? 3 : total >= D.stars[1] ? 2 : total >= D.stars[0] ? 1 : 0;
+    const relief = D.royal ? getPerk("royalStarRelief") : 0, TH = D.stars.map((v) => v - relief); // gold plate: royal order only
+    let stars = total >= TH[2] ? 3 : total >= TH[1] ? 2 : total >= TH[0] ? 1 : 0;
     if (tier !== "happy") stars = Math.min(stars, 2);
-    const fast = !!(D.time && G.cookT <= D.time);
-    const coins = Math.round((5 + Math.round(total / 5) + (stars === 3 ? 5 : 0) + (fast ? 8 : 0)) * DF().coinK);
+    const limit = D.time ? D.time * (1 + getPerk("patience")) : 0;
+    const fast = !!(limit && G.cookT <= limit);
+    const page = PAGES[D.page - 1], tip = page && G.order.recipe === page.recipe ? getPerk("newRecipeTip") : 0;
+    const coins = Math.round((5 + Math.round(total / 5) + (stars === 3 ? 5 : 0) + (fast ? 8 : 0)) * (1 + getPerk("coinMult"))) + tip;
+    // v5c retry fix: per order of a level only the BEST attempt pays — a retry pays the difference (min 0)
+    const key = `${D.id}:${G.day.i}`, before = save.paid[key] || 0, pay = Math.max(0, coins - before);
+    save.paid[key] = Math.max(before, coins);
     const recId = G.order.recipe;
     const isNew = !save.done[recId];
-    G.score = { parts: sub, total, stars, coins, isNew, tier, happy: tier === "happy", burnt, complete, reqs, pen, fast, time: Math.round(G.cookT || 0), off: P.offRecipe || {} };
-    G.day.results.push({ cust: G.order.cust, recipe: recId, total, stars, coins, tier });
-    save.done[recId] = true; save.coins += coins; save.served++;
-    G.dailyDone = dailyTick({ served: 1, perfectBake: sc.bake === 1 ? 1 : 0, threeStar: stars === 3 ? 1 : 0, perfectDough: (sc.dough || 0) >= 0.95 ? 1 : 0,
-      happy: tier === "happy" ? 1 : 0, exact: st.m >= st.tot && !st.extra && !st.wrong ? 1 : 0, six: reqs.some((q) => q.r.type === "slices" && q.r.n === 6 && q.ok) ? 1 : 0 });
+    G.score = { parts: sub, total, stars, coins, pay, paidBefore: before, isNew, tier, happy: tier === "happy", burnt, complete, reqs, pen, peekPen, perkPts, tip, fast, time: Math.round(G.cookT || 0), limit: Math.round(limit), off: P.offRecipe || {}, memory: M };
+    G.day.results.push({ cust: G.order.cust, recipe: recId, total, stars, coins, pay, tier });
+    save.done[recId] = true; save.coins += pay; save.served++;
+    // daily decrees (retry-safe: each order key counts once, best attempt)
+    const Q = quests(), newest = questCtx().recipes.slice(-1)[0];
+    G.questDone = questEvent(Q, "order", { key, stars, total, cust: G.order.cust, recipe: recId, counts: toppingCounts(), reqs: reqs.map((q) => ({ type: q.r.type, n: q.r.n, ok: q.ok })),
+      slices: P.cuts.length * 2, parts: sub, fast, happy: tier === "happy", wrong: (st.wrong || 0) > 0, festival: !!G.order.festival, newestRecipe: !!newest && recId === newest,
+      memory: M && { ...M, previewS: G.memory.previewS, perkS: getPerk("memoryPreviewS") } });
     persist();
     G.cust.x = SERVE_CUST_X; G.cust.walking = false; G.cust.tilt = 0; G.cust.mood = "neutral";
     G.mini = null; show("#say", false);
@@ -1419,11 +1554,9 @@ SCENES.serve = {
         burst("heart", d.x, d.y - duckH(d) * 0.85, 7, 130, { max: 1.6, size: 1.3, g: -60, drag: 1.5 });
       } else if (s.tier === "neutral") { quackDuck(d, true); d.sqv -= 1.2; buzz(12); }
       else { quackDuck(d, false); buzz(15); }
-      for (let i = 0; i < Math.min(12, Math.round(s.coins / 3)); i++) {
-        setTimeout(() => {
-          emit("coinfly", SERVE_PLATE_X + (Math.random() - 0.5) * 60, L.counterY - 10, { tx: 330, ty: G.st + 26, max: 0.8 + Math.random() * 0.3 });
-          audio.coin(i);
-        }, i * 70);
+      const T = plaqueXY();
+      for (let i = 0; i < Math.min(10, Math.round(s.pay / 3)); i++) {
+        setTimeout(() => { fx("coin", SERVE_PLATE_X, L.counterY - 10, { tx: T.x, ty: T.y }); audio.coin(i); }, i * 90);
       }
       setTimeout(() => setCoins(true), 900);
     }
@@ -1454,18 +1587,23 @@ SCENES.result = {
     animIn($(".r-bubble")); animIn($("#r-xp"));
     $("#r-stars").innerHTML = [0, 1, 2].map((i) => starSVG(i < s.stars)).join("");
     [...document.querySelectorAll("#r-stars .star")].forEach((el, i) => setTimeout(() => { el.classList.add(i < s.stars ? "on" : "dim"); if (i < s.stars) { audio.star(i); buzz(10); } }, 500 + i * 260));
-    $("#r-score").innerHTML = `คะแนน <b>${s.total}</b>/100 <span class="r-c"><i class="coin"></i>+${s.coins}</span>`;
+    $("#r-score").innerHTML = `คะแนน <b>${s.total}</b>/100 <span class="r-c"><i class="coin"></i>+${s.pay}</span>${s.paidBefore ? `<small class="r-paid">ได้เหรียญตามรอบที่ดีที่สุด</small>` : ""}`;
+    [...document.querySelectorAll("#r-stars .star")].forEach((el, i) => setTimeout(() => { if (i < s.stars && G.scene === "result") { const p = domXY(el); fx("star", p.x, p.y, { n: 3, sp: 90, size: 0.9 }); fx("twinkle", p.x, p.y, { n: 2, sp: 60 }); } }, 520 + i * 260));
+    if (s.stars >= 2) setTimeout(() => { if (G.scene === "result") fx("conf", 195, G.st + 150, { n: 18, sp: 0, stagger: 0.04 }); }, 900);
     const lab = { dough: "แป้ง", sauce: "ซอส", cheese: "ชีส", toppings: "ท็อปปิ้ง", bake: "อบ", slice: "หั่น" };
     let html = Object.keys(WEIGHTS).map((k) => `<span>${lab[k]} <b>${Math.round(s.parts[k] * 100)}</b></span>`).join("");
     const extra = [];
     for (const t in s.off) extra.push(`<span class="bad"><img src="${G.toppingIcons[t]}" alt="">นอกสูตร ${TOPPINGS[t].th} ×${s.off[t]}</span>`);
-    s.reqs.forEach((q) => extra.push(`<span class="${q.ok ? "ok" : "bad"}">${reqIcon(q.r)}${reqText(q.r).th} ${q.ok ? "✓" : `✗ −${REQ_PENALTY}`}</span>`));
+    s.reqs.forEach((q) => extra.push(`<span class="${q.ok ? "ok" : "bad"}">${reqIcon(q.r)}${reqText(q.r).th} ${q.ok ? "ทำได้" : `พลาด −${REQ_PENALTY}`}</span>`));
     if (s.burnt) extra.push(`<span class="bad">ไหม้ · Burnt</span>`);
-    if (G.day.def.time) extra.push(`<span class="${s.fast ? "ok" : ""}">⏱ ${s.time} วิ${s.fast ? " · โบนัส +8" : ` (เป้า ${G.day.def.time})`}</span>`);
+    if (G.day.def.time) extra.push(`<span class="${s.fast ? "ok" : ""}">เวลา ${s.time} วิ${s.fast ? " · โบนัส +8" : ` (เป้า ${s.limit})`}</span>`);
+    if (s.memory) extra.push(`<span class="${s.memory.acc >= 70 ? "ok" : "bad"}">จำแม่น ${s.memory.acc}%${s.peekPen ? ` · ดูซ้ำ −${s.peekPen}` : ""}</span>`);
+    if (s.perkPts) extra.push(`<span class="ok">ของจากร้าน +${s.perkPts}</span>`);
+    if (s.tip) extra.push(`<span class="ok">ทิปเขียงไม้ +${s.tip}</span>`);
     if (extra.length) html += `<div class="r-extra">${extra.join("")}</div>`;
     $("#r-break").innerHTML = html;
     show("#btn-retry", s.stars <= 2);
-    if (G.dailyDone) { const g = G.dailyDone; G.dailyDone = null; setTimeout(() => { if (G.scene === "result") { toast("ภารกิจวันนี้สำเร็จ!", `Daily goal done · +${g.coins} coins`); audio.fanfare(true); setCoins(true); } }, 1600); }
+    if (G.questDone && G.questDone.length) { G.questDone = null; setTimeout(() => { if (G.scene === "result") { toast("ราชโองการสำเร็จ! ไปรับรางวัลได้เลย", "Decree done · claim it on the board"); audio.fanfare(true); } }, 1600); }
     const last = G.day.i + 1 >= G.day.orders.length;
     $("#btn-next").innerHTML = last ? "สรุปวัน<small>Day summary</small>" : "ถาดต่อไป<small>Next order</small>";
     G.resPop = 0;
@@ -1476,7 +1614,7 @@ SCENES.result = {
     G.resPop = Math.min(1, G.resPop + dt * 2.2);
     updateDuck(G.cust, dt);
     const L = G.L;
-    if (Math.random() < dt * 2.5) { const a = Math.random() * TAU; emit("sparkle", 195 + Math.cos(a) * L.resR * 1.3, L.resY + Math.sin(a) * L.resR * 1.1, { max: 0.9, size: 1 }); }
+    if (Math.random() < dt * 2) { const a = Math.random() * TAU; fx(Math.random() < 0.5 ? "sparkle" : "twinkle", 195 + Math.cos(a) * L.resR * 1.3, L.resY + Math.sin(a) * L.resR * 1.1, { sp: 10 }); }
     if (Math.random() < dt * 0.9) emit("heart", 195 + (Math.random() < 0.5 ? -1 : 1) * (L.resR + 30), L.resY + (Math.random() - 0.3) * 60, { vy: -30, max: 1.8, size: 1.1 });
   },
   draw(c) {
@@ -1509,41 +1647,134 @@ function faceURL(id) { // head crop of a customer as a small data URL (map / int
 }
 const dayStarsTotal = (d) => d.stars.map((v) => v * d.orders); // day-total thresholds for 1/2/3 stars
 const LOCK_SVG = '<svg viewBox="0 0 24 24" width="22" height="22"><rect x="5" y="10" width="14" height="10" rx="3" fill="#E9D9BF" stroke="#6B3E2A" stroke-width="2"/><path d="M8 10V8a4 4 0 0 1 8 0v2" fill="none" stroke="#6B3E2A" stroke-width="2"/></svg>';
-SCENES.map = {
+// ── v5c: Cookbook level select (D4, banner B) ─────────────────
+// One page = 5 levels on the Codex scene; 3 colour tiers per level zone (js/cookbook.js), drawn UI kit (Codex),
+// recipe banner (red ribbon + parchment strip + gold seal), tile bar (icon set C). No emoji / glyph icons.
+const UI = (k) => imgURL("ui/" + k);
+const OL = "-1px -1px 0 #4a2212,1px -1px 0 #4a2212,-1px 1px 0 #4a2212,1px 1px 0 #4a2212,0 -1.2px 0 #4a2212,0 1.2px 0 #4a2212,-1.2px 0 0 #4a2212,1.2px 0 0 #4a2212,0 1.5px 2px rgba(60,25,10,.55)";
+const curLevel = () => Math.min(unlockedDay(), DAY_COUNT);
+function levelState(n) { return save.days[n] >= 1 ? "done" : n === curLevel() && !(save.days[n] >= 1) ? "cur" : "todo"; }
+function pageStates(page, override) { return [1, 2, 3, 4, 5].map((k) => { const n = (page - 1) * 5 + k; return override && override[n] ? override[n] : levelState(n); }); }
+function ingIcon(spec) {
+  const [kind, k] = spec.split(":");
+  if (kind === "ui") return UI(k);
+  if (kind === "top") return G.toppingIcons[k];
+  if (kind === "req") return "data:image/svg+xml;utf8," + encodeURIComponent(reqIcon(k === "slices" ? { type: k, n: 6 } : { type: k }).replace('class="ri"', 'xmlns="http://www.w3.org/2000/svg" width="64" height="64"'));
+  return "";
+}
+function cbLayout() {
+  const H = G.H, sb = G.sb, st = G.st;
+  const tilesTop = H - sb - 22 - 88, bannerTop = tilesTop - 128, pageTop = st + 60;
+  let ph = Math.min(561, bannerTop + 46 - pageTop), pw = ph * 2 / 3;
+  if (pw > 374) { pw = 374; ph = 561; }
+  return { tilesTop, bannerTop, pageTop, pw, ph, left: Math.round((390 - pw) / 2) };
+}
+function renderCookbook(anim) {
+  const page = G.cbPage, P = PAGES[page - 1], Lt = cbLayout(), k = Lt.pw / 374, el = $("#cookbook");
+  const firstN = (page - 1) * 5 + 1, cur = curLevel();
+  const coinHTML = `<div class="cb-coin" style="top:${G.st}px"><img src="${UI("ui-coin")}" alt=""><b id="cb-coins">${save.coins}</b></div>`;
+  let h = `<button class="cb-rb" id="cb-back" style="left:12px;top:${G.st + 4}px" aria-label="back"><img src="${UI("ui-back")}" alt=""></button>
+    <button class="cb-rb" id="cb-tasks" style="right:64px;top:${G.st + 4}px" aria-label="royal decrees"><img src="${UI("ui-tasks")}" alt="">${questBadge()}</button>
+    <button class="cb-rb" id="cb-cog" style="right:12px;top:${G.st + 4}px" aria-label="settings"><img src="${UI("ui-cog")}" alt=""></button>${coinHTML}`;
+  h += `<div class="cb-page" style="left:${Lt.left}px;top:${Lt.pageTop}px;width:${Lt.pw}px;height:${Lt.ph}px"><canvas id="cb-cv"></canvas></div>`;
+  h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(64 * k)}px">
+    <b class="ink" style="font-size:${(17 * k).toFixed(1)}px">ตำราพิซซ่าของราชาเป็ด</b>
+    <span class="ink" style="font-size:${(11 * k).toFixed(1)}px">เล่ม 1 · หมู่บ้านเป็ด · <img src="${UI("ui-star")}" alt=""> ${levelStars()}/60 · ดูชั้นตำรา</span></button>`;
+  for (let i = 0; i < 5; i++) {
+    const n = firstN + i, L = LV(n), z = ZONES[i], x = Lt.left + (z.node[0] / 1024) * Lt.pw, y = Lt.pageTop + (z.node[1] / 1536) * Lt.ph;
+    const stt = levelState(n), stars = save.days[n] || 0, duck = L.intro || L.cust[0];
+    let nh = `<button class="node ${stt}" data-n="${n}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;--k:${(0.92 * k).toFixed(3)}"><span class="nn">${n}</span>`;
+    if (stt !== "cur") [[-30, -12], [-6, -38], [18, -12]].forEach(([dx, dy], j) => { nh += `<img class="st" src="${UI(j < stars ? "ui-star" : "ui-star0")}" style="left:${23 + dx - 8}px;top:${23 + dy - 8}px" alt="">`; });
+    nh += `<img class="badge" src="${faceURL(duck)}" alt="">`;
+    if (stt === "todo") nh += `<img class="lk" src="${UI("ui-lock")}" alt="">`;
+    if (stt === "cur") nh += `<img class="spk s1" src="${UI("sparkle")}" alt=""><img class="spk s2" src="${UI("twinkle")}" alt=""><img class="spk s3" src="${UI("sparkle")}" alt="">`;
+    if (L.royal) nh += `<img class="royal-seal" src="${UI("seal-gold")}" alt="">`;
+    nh += `<span class="nm lab ink">${L.th}</span></button>`;
+    h += nh;
+  }
+  // page-corner tabs
+  const tabY = Lt.bannerTop - 26;
+  h += `<button class="cb-tab l${page === 1 ? " off" : ""}" id="cb-prev" style="top:${tabY}px" aria-label="previous page"><img src="${UI("ui-tabL")}" alt=""></button>
+    <button class="cb-tab r${page === 4 ? " off" : ""}" id="cb-next" style="top:${tabY}px" aria-label="next page"><img src="${UI("ui-tabR")}" alt=""></button>`;
+  // recipe banner B
+  const B = Lt.bannerTop, rec = RECIPES[P.recipe], unlockedRec = save.days[page * 5] >= 1;
+  h += `<div class="bn-strip" style="top:${B + 56}px"></div>
+    <div class="bn-ribbon" style="top:${B}px"><b class="ink">พิซซ่า${rec.th}</b></div>`;
+  const x0 = 46, step = 226 / 4, y = B + 88;
+  let path = "";
+  for (let i = 0; i < 4; i++) { const xa = x0 + i * step + 19, xb = x0 + (i + 1) * step - 19; path += `M${xa} ${y} Q ${(xa + xb) / 2} ${y + (i % 2 ? 5 : -5)} ${xb} ${y}`; }
+  h += `<svg class="bn-path" width="390" height="${G.H}" viewBox="0 0 390 ${G.H}"><path d="${path}" fill="none" stroke="#8a5a3a" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/></svg>`;
+  P.ing.forEach(([spec, name], i) => {
+    const n = firstN + i, stt = levelState(n), x = x0 + i * step;
+    h += `<img class="ing ${stt}" src="${ingIcon(spec)}" style="left:${x - 17}px;top:${y - 17}px" alt=""><span class="ing-l ${stt}" style="left:${x}px;top:${y + 15}px;text-shadow:${OL}">${name}</span>`;
+  });
+  h += `<div class="bn-seal${unlockedRec ? " got" : ""}" style="top:${B + 46}px"><b class="ink">${unlockedRec ? "ได้สูตร" : `ด่าน ${page * 5}`}</b><span>${unlockedRec ? "ปลดล็อกแล้ว" : "ปลดล็อก"}</span></div>`;
+  // tile bar (icon set C)
+  const tile = (id, img, th, en, hot) => `<button class="tile${hot ? " hot" : ""}" id="${id}"><img src="${UI(img)}" alt=""><b>${th}</b><small>${en}</small>${id === "t-daily" ? questBadge() : ""}</button>`;
+  h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "วันนี้ · Daily", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดเป็ด", "Duck friends")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
+  h += `<div class="cb-foot" style="top:${Lt.tilesTop + 92}px">หน้า ${page} จาก 4 · ด่าน ${firstN}–${firstN + 4} จาก 20</div>`;
+  el.innerHTML = h;
+  // page art
+  const cvEl = $("#cb-cv"), dpr = Math.min(G.dpr, 2.5);
+  cvEl.width = Math.round(Lt.pw * dpr); cvEl.height = Math.round(Lt.ph * dpr);
+  const g = cvEl.getContext("2d"); g.imageSmoothingQuality = "high";
+  const now = composite(pageStates(page));
+  if (anim && LV(anim.n).page === page) cbAnimate(g, cvEl, anim, now, Lt);
+  else g.drawImage(now, 0, 0, cvEl.width, cvEl.height);
+  // wiring
+  el.querySelectorAll(".node").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const n = +b.dataset.n; audio.tap(); buzz(6); tapRipple(e);
+    if (n > unlockedDay()) { toast("ผ่านด่านก่อนหน้าก่อนนะ", "Clear the level before first", "warn"); animIn(b, "shake"); return; }
+    openIntro(n); }));
+  const W = (id, fn) => wireBtn(id, fn);
+  W("#cb-back", () => goto("title")); W("#cb-cog", () => openSettings()); W("#cb-tasks", () => openQuests()); W("#t-daily", () => openQuests());
+  W("#t-tools", () => { G.shopBack = "cookbook"; goto("shop"); }); W("#t-set", () => openSettings()); W("#t-ducks", () => openDucks());
+  W("#cb-head", () => openShelf());
+  W("#cb-prev", () => { if (G.cbPage > 1) { G.cbPage--; audio.whoosh(); renderCookbook(); } });
+  W("#cb-next", () => { if (G.cbPage < 4) { G.cbPage++; audio.whoosh(); renderCookbook(); } });
+}
+// first clear: the zone fills from the old tier to the new one in a widening circle from its node (~0.8 s)
+function cbAnimate(g, cvEl, anim, now, Lt) {
+  const before = composite(pageStates(LV(anim.n).page, { [anim.n]: "cur", [anim.n + 1]: "todo" }));
+  const i = (anim.n - 1) % 5, z = ZONES[i], cx = (z.node[0] / 1024) * cvEl.width, cy = (z.node[1] / 1536) * cvEl.height;
+  const t0 = performance.now(), dur = reduced() ? 400 : 850, R = Math.hypot(cvEl.width, cvEl.height) * 0.75;
+  g.drawImage(before, 0, 0, cvEl.width, cvEl.height);
+  setTimeout(() => { audio.arp(); }, 250);
+  const spk = $("#cookbook").querySelector(`.node[data-n="${anim.n}"]`);
+  if (spk && !reduced()) spk.classList.add("filled");
+  const step = (t) => {
+    const k = clamp((t - t0 - 250) / dur), e = 1 - Math.pow(1 - k, 3);
+    g.drawImage(before, 0, 0, cvEl.width, cvEl.height);
+    if (reduced()) { g.globalAlpha = e; g.drawImage(now, 0, 0, cvEl.width, cvEl.height); g.globalAlpha = 1; }
+    else { g.save(); g.beginPath(); g.arc(cx, cy, Math.max(1, R * e), 0, TAU); g.clip(); g.drawImage(now, 0, 0, cvEl.width, cvEl.height); g.restore(); }
+    if (k < 1 && document.body.contains(cvEl)) requestAnimationFrame(step);
+    else if (anim.done) anim.done();
+  };
+  requestAnimationFrame(step);
+}
+function questBadge() { const Q = quests(); const ready = Q.list.filter((q) => progressOf(Q, q) >= q.target && !Q.claimed[q.id]).length + (allDone(Q) && !Q.chest ? 1 : 0); return ready ? `<i class="q-badge">${ready}</i>` : ""; }
+SCENES.cookbook = {
   enter() {
-    const open = unlockedDay(), last = Math.max(DAY_COUNT, open);
-    const cards = [];
-    for (let n = 1; n <= last; n++) {
-      const d = dayDef(n), locked = n > open, st = save.days[n] || 0, tot = dayStarsTotal(d);
-      const face = d.intro ? `<img class="dc-face" src="${faceURL(d.intro)}" alt="">` : "";
-      cards.push(`<button class="day-card${locked ? " locked" : ""}${n === open ? " cur" : ""}" data-n="${n}">
-        <span class="dc-num">${n}</span>
-        <span class="dc-txt"><b>${d.th}</b><small>Day ${n} · ${d.en}</small><span class="dc-goal">เสิร์ฟ ${d.orders} ถาด · เป้า ${tot[0]} คะแนน</span></span>
-        ${face}<span class="dc-stars">${locked ? LOCK_SVG : [0, 1, 2].map((i) => starSVG(i < st, "mstar")).join("")}</span></button>`);
-    }
-    const list = $("#map-list");
-    list.innerHTML = cards.join("");
-    syncModeUI();
-    $("#map-daily").innerHTML = dailyHTML(false);
-    list.querySelectorAll(".day-card").forEach((el) => el.addEventListener("click", () => {
-      const n = +el.dataset.n;
-      audio.tap(); buzz(6);
-      if (n > unlockedDay()) { toast("ได้ 1 ดาวในวันก่อนหน้าก่อนนะ", "Get 1 star on the day before", "warn"); return; }
-      openIntro(n);
-    }));
-    requestAnimationFrame(() => { const cur = list.querySelector(".cur"); if (cur) list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2 + cur.offsetHeight / 2); });
-    G.chef = makeDuck(CHEF, 330, G.H + 80, 1); G.cust = null;
+    const img = IMG["book/b01-page"];
+    prepareTiers(img, ZONES, ZONE_RECT);
+    if (!G.cbPage) G.cbPage = PAGES[LV(curLevel()).page - 1].page;
+    const anim = G.cbAnim; G.cbAnim = null;
+    if (anim) G.cbPage = LV(anim.n).page;
+    G.cust = null; G.mini = null; G.day = G.day || null;
+    if (anim) anim.done = () => { if (anim.then) setTimeout(anim.then, 250); };
+    renderCookbook(anim);
+    if (!anim) { const then = G.cbThen; G.cbThen = null; if (then) setTimeout(then, 350); }
   },
-  update(dt) { updateDuck(G.chef, dt); },
-  draw(c) { shopDynamic(c); veil(c, 0.3); },
+  update() {},
+  draw() {},
 };
 function veil(c, a) { const e = extents(); c.fillStyle = `rgba(250,232,205,${a})`; c.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0); }
+const TIER_TH = { easy: "ง่าย", medium: "กลาง", hard: "ยาก", royal: "ออเดอร์ราชา" };
 function openIntro(n) {
   const d = dayDef(n), tot = dayStarsTotal(d), prev = n > 1 ? dayDef(n - 1) : null;
-  $("#in-rib").innerHTML = `วันที่ ${n}<small>Day ${n} · ${MODES[save.mode].en}</small>`;
+  $("#in-rib").innerHTML = `ด่าน ${n}<small>Level ${n} · ${TIER_TH[d.tier]}</small>`;
   $("#in-title").innerHTML = `${d.th}<small>${d.en}</small>`;
   $("#in-story").innerHTML = `<b>เชฟปัง:</b> “${d.story[0]}”<small>${d.story[1]}</small>`;
-  $("#in-goal").innerHTML = `เป้าหมาย: เสิร์ฟ ${d.orders} ถาด<small>Goal: serve ${d.orders} pizzas${d.time ? ` · bonus coins under ${d.time}s` : ""}</small>`;
+  $("#in-goal").innerHTML = `เป้าหมาย: เสิร์ฟ ${d.orders} ถาด<small>Goal: serve ${d.orders} pizzas${d.time ? ` · bonus coins under ${Math.round(d.time * (1 + getPerk("patience")))}s (optional)` : ""}</small>`;
   $("#in-stars").innerHTML = tot.map((v, i) => `<span>${[0, 1, 2].map((k) => starSVG(k <= i, "mstar")).join("")}<b>${v}</b></span>`).join("");
   const nw = [];
   if (d.intro) nw.push(`<span><img class="dc-face" src="${faceURL(d.intro)}" alt="">ลูกค้าใหม่ ${CUSTOMERS[d.intro].th}</span>`);
@@ -1551,7 +1782,8 @@ function openIntro(n) {
   if (newTops.length) nw.push(`<span>${newTops.map((t) => `<img src="${G.toppingIcons[t]}" alt="">`).join("")}ของใหม่ ${newTops.map((t) => TOPPINGS[t].th).join(" ")}</span>`);
   const newReqs = prev ? d.reqs.filter((t) => !prev.reqs.includes(t)) : d.reqs;
   newReqs.forEach((t) => { const r = t === "slices" ? { type: t, n: 6 } : t === "nox" ? { type: t, top: "onion" } : { type: t }; nw.push(`<span>${reqIcon(r)}คำขอใหม่ ${t === "nox" ? "ไม่ใส่บางอย่าง" : reqText(r).th}</span>`); });
-  if (d.time && !(prev && prev.time)) nw.push(`<span>⏱ โบนัสเวลา (ไม่บังคับ)</span>`);
+  if (d.unlocks) nw.push(`<span><img src="${UI("seal-gold")}" alt="">ผ่านแล้วได้สูตร ${RECIPES[d.unlocks].th}</span>`);
+  if (G.memArm) nw.push(`<span>${STAT_ICON.eye}ภารกิจจำ: ออเดอร์แรกจะให้จำหน้าพิซซ่า</span>`);
   $("#in-new").innerHTML = nw.join("");
   $("#in-new").classList.toggle("hide", !nw.length);
   G.introDay = n;
@@ -1559,90 +1791,127 @@ function openIntro(n) {
 }
 function startDay(n) {
   const def = dayDef(n), fest = activeCorner();
-  G.day = { n, def, orders: dayOrders(n, fest ? fest.id : null), i: 0, results: [], mode: save.mode, diff: difficulty(def, save.mode) };
+  G.day = { n, def, orders: dayOrders(n, fest ? fest.id : null), i: 0, results: [], diff: withPerks(difficulty(def)) };
   show("#intro", false);
   goto("order");
 }
 
-// ── v5: Day complete ───────────────────────────────────────
+// ── v5c: level clear (stamp, stars, coins; retry-safe) ─────────
 SCENES.dayend = {
   enter() {
     const D = G.day, d = D.def, tot = dayStarsTotal(d);
-    const total = D.results.reduce((a, r) => a + r.total, 0), earned = D.results.reduce((a, r) => a + r.coins, 0);
-    const stars = tot.filter((v) => total >= v).length;
+    const total = D.results.reduce((a, r) => a + r.total, 0), earned = D.results.reduce((a, r) => a + (r.pay ?? r.coins), 0);
+    const relief = d.royal ? getPerk("royalStarRelief") * d.orders : 0;
+    const stars = tot.filter((v) => total >= v - relief).length;
     const prev = save.days[D.n] || 0, wasOpen = unlockedDay();
-    const bonus = Math.max(0, stars - prev) * 10;
+    const bonus = Math.max(0, stars - prev) * 10; // star bonus only for NEW stars (never re-earned by retrying)
     save.days[D.n] = Math.max(prev, stars); save.best[D.n] = Math.max(save.best[D.n] || 0, total); save.coins += bonus;
+    const firstClear = prev === 0 && stars >= 1;
+    const page3 = PAGES.some((P) => [1, 2, 3, 4, 5].every((k) => save.days[(P.page - 1) * 5 + k] === 3));
+    G.questDone = questEvent(quests(), "level", { key: d.id, stars, prevStars: prev, firstClear, index: D.n, royal: !!d.royal, page3 });
     persist(); setCoins(bonus > 0);
-    G.dayResult = { n: D.n, total, stars, bonus, earned };
-    $("#de-rib").innerHTML = `จบวันที่ ${D.n}!<small>Day ${D.n} done</small>`;
+    G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear };
+    $("#de-rib").innerHTML = `ผ่านด่าน ${D.n}!<small>Level ${D.n} · ${d.en}</small>`;
+    if (stars === 0) $("#de-rib").innerHTML = `จบด่าน ${D.n}<small>Level ${D.n}</small>`;
     $("#de-stars").innerHTML = [0, 1, 2].map((i) => starSVG(i < stars)).join("");
     [...document.querySelectorAll("#de-stars .star")].forEach((el, i) => setTimeout(() => { el.classList.add(i < stars ? "on" : "dim"); if (i < stars) audio.star(i); }, 400 + i * 260));
-    $("#de-total").innerHTML = `คะแนนรวม <b>${total}</b><small>${tot.map((v, i) => `${"★".repeat(i + 1)} ${v}`).join(" · ")}</small>`;
-    const lines = [["ไม่เป็นไรนะ ลองอีกครั้งกัน เชฟเชื่อว่าทำได้!", "That's okay, let's try again!"], ["ผ่านแล้ว! วันต่อไปเปิดแล้วนะ", "Day cleared! The next day is open."],
+    $("#de-total").innerHTML = `คะแนนรวม <b>${total}</b><small>1 ดาว ${tot[0]} · 2 ดาว ${tot[1]} · 3 ดาว ${tot[2]}</small>`;
+    const lines = [["ไม่เป็นไรนะ ลองอีกครั้งกัน เชฟเชื่อว่าทำได้!", "That's okay, let's try again!"], ["ผ่านแล้ว! ด่านต่อไปเปิดแล้วนะ", "Cleared! The next level is open."],
       ["เก่งมาก! ลองเก็บ 3 ดาวไหม", "Great! Try for 3 stars?"], ["สุดยอดเลยเชฟ! ลูกค้าติดใจทุกคน", "Amazing! Every customer loved it."]];
     $("#de-line").innerHTML = `<b>เชฟปัง:</b> “${lines[stars][0]}”<small>${lines[stars][1]}</small>`;
     $("#de-list").innerHTML = D.results.map((r) => `<div class="de-row"><img class="dc-face" src="${faceURL(r.cust)}" alt=""><span>พิซซ่า${RECIPES[r.recipe].th}</span><b>${r.total}</b><span class="dc-stars">${[0, 1, 2].map((i) => starSVG(i < r.stars, "mstar")).join("")}</span></div>`).join("");
-    $("#de-coins").innerHTML = `<i class="coin"></i>+${earned}${bonus ? ` <span>โบนัสดาว +${bonus}</span>` : ""}`;
-    const opened = unlockedDay() > wasOpen ? unlockedDay() : 0;
-    const nd = opened ? dayDef(opened) : null;
-    $("#de-new").innerHTML = opened ? `<span>เปิดวันที่ ${opened} แล้ว!</span>${nd.intro ? `<img class="dc-face" src="${faceURL(nd.intro)}" alt=""><span>${CUSTOMERS[nd.intro].th}กำลังมา</span>` : ""}` : "";
-    $("#de-new").classList.toggle("hide", !opened);
-    show("#btn-de-next", stars >= 1 || (save.days[D.n] || 0) >= 1);
+    $("#de-coins").innerHTML = `<i class="coin"></i>+${earned}${bonus ? ` <span>โบนัสดาวใหม่ +${bonus}</span>` : ""}`;
+    const opened = unlockedDay() > wasOpen && unlockedDay() <= DAY_COUNT ? unlockedDay() : 0;
+    const nd = opened ? dayDef(opened) : null, gotRec = firstClear && d.unlocks;
+    $("#de-new").innerHTML = (gotRec ? `<span><img src="${UI("seal-gold")}" alt="">ได้สูตรใหม่ในตำรา: ${RECIPES[d.unlocks].th}</span>` : "") +
+      (opened ? `<span>เปิดด่าน ${opened} แล้ว!</span>${nd.intro ? `<img class="dc-face" src="${faceURL(nd.intro)}" alt=""><span>${CUSTOMERS[nd.intro].th}กำลังมา</span>` : ""}` : "");
+    $("#de-new").classList.toggle("hide", !opened && !gotRec);
+    const canNext = stars >= 1 || (save.days[D.n] || 0) >= 1;
+    show("#btn-de-next", canNext);
+    $("#btn-de-next").innerHTML = D.n >= DAY_COUNT ? "ดูตำรา<small>Cookbook</small>" : "ด่านต่อไป<small>Next level</small>";
     $("#btn-de-retry").classList.toggle("mint", stars === 0); $("#btn-de-retry").classList.toggle("cream", stars > 0);
-    $("#btn-de-retry").innerHTML = stars <= 2 ? "ลองใหม่ให้ดีขึ้น<small>Try for more ★</small>" : "เล่นอีกครั้ง<small>Retry</small>";
-    $("#de-daily").innerHTML = dailyHTML(true);
+    $("#btn-de-retry").innerHTML = stars <= 2 ? "ลองใหม่ให้ดีขึ้น<small>Try for more stars</small>" : "เล่นอีกครั้ง<small>Retry</small>";
+    $("#de-daily").innerHTML = G.questDone && G.questDone.length ? `<div class="dg done"><span class="dg-txt"><b>ราชโองการสำเร็จ ${G.questDone.length} ข้อ</b><small>ไปรับรางวัลที่กระดานราชโองการ</small></span></div>` : "";
+    // royal wax stamp drops onto the card (stamp-star sprites inside the seal)
+    const sealEl = $("#de-stamp");
+    sealEl.innerHTML = stars ? `<img class="seal" src="${UI("seal-red")}" alt=""><span class="ss">${[0, 1, 2].map((i) => `<img src="${imgURL("fx/stamp-star")}" class="${i < stars ? "" : "off"}" alt="">`).join("")}</span>` : "";
+    sealEl.classList.toggle("hide", !stars);
+    if (stars) setTimeout(() => { if (G.scene !== "dayend") return; animIn(sealEl, "drop"); setTimeout(() => { audio.stamp(); buzz(20); const p = domXY(sealEl); fx("puff", p.x, p.y + 10, { n: 5, sp: 70, size: 0.9 }); }, reduced() ? 50 : 380); }, 900);
+    if (firstClear) G.cbAnim = { n: D.n };
+    if (firstClear && d.royal && !save.unlockSeen) G.pendingUnlock = true;
     audio.fanfare(stars >= 1);
+    if (stars >= 2) setTimeout(() => { if (G.scene === "dayend") fx("conf", 195, G.st + 140, { n: 16, sp: 0, stagger: 0.05 }); }, 1300);
     G.chef = makeDuck(CHEF, 330, G.H + 80, 1); G.cust = null; G.mini = null;
   },
-  update(dt) { updateDuck(G.chef, dt); if (Math.random() < dt * 2) emit("sparkle", Math.random() * 390, G.st + 40 + Math.random() * 200, { max: 0.9, size: 1 }); },
+  update(dt) { updateDuck(G.chef, dt); if (Math.random() < dt * 1.5) fx("sparkle", Math.random() * 390, G.st + 40 + Math.random() * 200, { sp: 10 }); },
   draw(c) { shopDynamic(c); veil(c, 0.3); },
 };
 
-// ── v5: Coin shop (cosmetics only, coins only) ─────────────
+// ── v5c: Chef's tools shop — perk equip system (coins only) + v5 cosmetics + tip jar (UI only) ──
 let shopTab = "hat";
 const classicHatURL = () => {
   if (faceCache.hat) return faceCache.hat;
   const c = makeCanvas(130, 95), g = c.getContext("2d"); g.drawImage(IMG.chef, 90, 0, 260, 190, 0, 0, 130, 95);
   return (faceCache.hat = c.toDataURL());
 };
+const itemImg = (it) => (it.img ? imgURL(it.img) : it.kind === "hat" ? classicHatURL() : "");
+const equippedId = (kind) => (kind === "decor" ? save.decorEq : save[kind]);
+function slotHTML(kind) {
+  const it = shopItem(equippedId(kind)) || shopItem(kind === "decor" ? "decor-none" : kind + "-classic"), t = tierOf(save, it.id);
+  const line = PERKS[it.id] ? `${STAT_ICON[PERKS[it.id].ico]}<em>${perkLine(it.id, t).replace(/^[^+−\d]*/, "")}</em>` : `${STAT_ICON.none}<em>ไม่มีพลัง</em>`;
+  return `<div class="slot">${it.img || kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty"></span>`}<span><b>${it.th}</b><span class="sl">${line}</span></span></div>`;
+}
 function renderShop() {
   document.querySelectorAll("#shop-tabs .tab").forEach((t) => t.classList.toggle("on", t.dataset.k === shopTab));
+  $("#loadout").innerHTML = ["hat", "plate", "decor"].map(slotHTML).join("");
   if (shopTab === "corner") {
-    $("#shop-grid").innerHTML = `<div class="corner-head">ดาวทั้งหมด ★ ${totalStars()} · เก็บดาวเพื่อเปิดมุมใหม่<small>Total stars unlock free corners & festivals</small></div>` + cornerCards();
+    $("#shop-grid").innerHTML = `<div class="corner-head">ดาวทั้งหมด ${totalStars()} ดวง (รวมดาวโบนัสจากราชโองการ) · เก็บดาวเพื่อเปิดมุมใหม่<small>Total stars unlock free corners & festivals</small></div>` + cornerCards();
     $("#shop-grid").querySelectorAll(".buy.corner").forEach((b) => b.addEventListener("click", () => cornerAction(b.dataset.c)));
     return;
   }
-  const items = SHOP.filter((it) => it.kind === shopTab && (it.price === 0 || !it.img || IMG[it.img]));
-  const card = (it) => {
-    const own = owns(it.id);
-    const on = it.kind === "decor" ? own && !save.decorOff[it.id] : save[it.kind] === it.id;
-    const src = it.img ? imgURL(it.img) : classicHatURL();
+  const items = SHOP.filter((it) => it.kind === shopTab && (!it.img || IMG[it.img]));
+  const row = (it) => {
+    const P = PERKS[it.id], t = tierOf(save, it.id), own = P ? t > 0 : owns(it.id);
+    const on = it.cosmetic ? own && !save.decorOff[it.id] : equippedId(it.kind) === it.id;
+    const pips = P ? `<span class="pips">${[1, 2, 3].map((k) => `<i class="${k <= t ? "on" : ""}"></i>`).join("")}</span>` : "";
+    let eff;
+    if (P) eff = `${STAT_ICON[P.ico]}<span>${perkLine(it.id, Math.max(1, t))}${t > 0 && t < 3 ? ` <b class="nx">→ ขั้น ${t + 1}: ${perkLine(it.id, t + 1).match(/[+−]?[\d.]+\s?(%|วิ|°|เหรียญ|คะแนน)?/g)?.[0] || ""}</b>` : ""}</span>`;
+    else eff = `${STAT_ICON.none}<span>${it.cosmetic || it.price ? "ของแต่งสวย · ไม่มีพลัง" : "ไม่มีพลังพิเศษ · ของเริ่มต้น"}</span>`;
     let btn;
-    if (!own) btn = `<button class="buy${save.coins < it.price ? " poor" : ""}" data-id="${it.id}"><i class="coin"></i>${it.price}</button>`;
-    else if (on) btn = `<button class="buy on" data-id="${it.id}">${it.kind === "decor" ? "วางอยู่" : "ใช้อยู่"} ✓</button>`;
-    else btn = `<button class="buy use" data-id="${it.id}">${it.kind === "decor" ? "วางในร้าน" : "ใช้"}</button>`;
-    return `<div class="it${own ? " owned" : ""}${on ? " on" : ""}"><img src="${src}" alt=""><b>${it.th}</b><small>${it.en}</small>${btn}</div>`;
+    if (P && !own) btn = `<button class="buy buyp${save.coins < P.cost[0] ? " poor" : ""}" data-id="${it.id}" data-a="buy">ซื้อ<small><i class="coin"></i>${P.cost[0]}</small></button>`;
+    else if (!P && !own) btn = `<button class="buy buyp${save.coins < it.price ? " poor" : ""}" data-id="${it.id}" data-a="buy">ซื้อ<small><i class="coin"></i>${it.price}</small></button>`;
+    else if (it.cosmetic) btn = `<button class="buy ${on ? "on" : "use"}" data-id="${it.id}" data-a="toggle">${on ? "วางอยู่" : "วางในร้าน"}<small>${on ? "Placed" : "Place"}</small></button>`;
+    else if (!on) btn = `<button class="buy use" data-id="${it.id}" data-a="wear">ใส่<small>Wear</small></button>`;
+    else if (P && t < 3) btn = `<button class="buy up${save.coins < P.cost[t] ? " poor" : ""}" data-id="${it.id}" data-a="up">อัปขั้น ${t + 1}<small><i class="coin"></i>${P.cost[t]}</small></button>`;
+    else btn = `<button class="buy on" data-id="${it.id}" data-a="none">${P ? "ขั้นสูงสุด" : "ใส่อยู่"}<small>${P ? "Max" : "Wearing"}</small></button>`;
+    const img = it.img || it.kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty big"></span>`;
+    return `<div class="prow${on ? " on" : ""}">${img}<div class="pt"><b>${it.th} ${pips}</b><span class="eff">${eff}</span></div>${btn}</div>`;
   };
-  // one non-functional teaser (no purchase flow)
-  const teaser = `<div class="it teaser"><span class="tz-lock">${LOCK_SVG}</span><b>ชุดตกแต่งพิเศษ</b><small>Special sets</small><span class="soon">เร็ว ๆ นี้</span></div>`;
-  $("#shop-grid").innerHTML = items.map(card).join("") + teaser;
-  $("#shop-grid").querySelectorAll(".buy").forEach((b) => b.addEventListener("click", () => shopAction(b.dataset.id)));
+  $("#shop-grid").innerHTML = items.map(row).join("") + `<div class="shop-note">ของเริ่มต้นไม่มีพลังพิเศษ · ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ</div>` + tipJarHTML() +
+    `<button class="book-btn" id="btn-shop-books"><img src="${UI("seal-gold")}" alt=""><span><b>ตำราเล่ม 2–5</b><small>บึงบัว · ทุ่งข้าวสาลี · ป่าเห็ด · ปราสาทราชาเป็ด</small></span></button>`;
+  $("#shop-grid").querySelectorAll(".buy").forEach((b) => b.addEventListener("click", (e) => { tapRipple(e); shopAction(b.dataset.id, b.dataset.a); }));
+  wireTips($("#shop-grid"));
+  wireBtn("#btn-shop-books", () => openUnlock("shop"));
 }
-function shopAction(id) {
-  const it = shopItem(id); if (!it) return;
+function shopAction(id, act) {
+  const it = shopItem(id); if (!it || act === "none") return;
+  const P = PERKS[id];
   audio.tap(); buzz(6);
-  if (!owns(id)) {
-    if (save.coins < it.price) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return; }
-    save.coins = Math.max(0, save.coins - it.price); save.owned[id] = true;
-    if (it.kind === "decor") delete save.decorOff[id]; else save[it.kind] = id;
-    persist(); setCoins(true); audio.fanfare(true); toast("ได้ของใหม่แล้ว!", "Bought!");
-    for (let i = 0; i < 14; i++) emit("sparkle", 195 + (Math.random() - 0.5) * 200, G.L.bgDio.toY(700) + (Math.random() - 0.5) * 160, { max: 0.9, size: 1.2 });
-    if (it.kind === "hat" && G.chef) { G.chef.hop = 0.45; quackDuck(G.chef, true); }
-  } else if (it.kind === "decor") { if (save.decorOff[id]) delete save.decorOff[id]; else save.decorOff[id] = true; persist(); }
-  else { save[it.kind] = id; persist(); if (it.kind === "hat" && G.chef) { G.chef.hop = 0.45; quackDuck(G.chef, true); } }
-  G.bgs = {};
-  renderShop();
+  const pay = (n) => { if (save.coins < n) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return false; } save.coins -= n; return true; };
+  const wear = () => { if (it.kind === "decor") save.decorEq = id; else save[it.kind] = id; };
+  if (act === "buy") {
+    if (!pay(P ? P.cost[0] : it.price)) return;
+    save.owned[id] = P ? 1 : true; if (it.cosmetic) delete save.decorOff[id]; else wear();
+    audio.fanfare(true); toast("ได้ของใหม่แล้ว!", "Bought!");
+    for (let i = 0; i < 8; i++) fx("sparkle", 195 + (Math.random() - 0.5) * 200, G.L.bgDio.toY(700) + (Math.random() - 0.5) * 160, { sp: 30 });
+  } else if (act === "up") {
+    const t = tierOf(save, id); if (!pay(P.cost[t])) return;
+    save.owned[id] = t + 1; audio.fanfare(true); toast(`อัปเป็นขั้น ${t + 1} แล้ว!`, `Upgraded to tier ${t + 1}`);
+    for (let i = 0; i < 8; i++) fx("star", 195 + (Math.random() - 0.5) * 200, G.L.bgDio.toY(700) + (Math.random() - 0.5) * 160, { sp: 40 });
+  } else if (act === "wear") wear();
+  else if (act === "toggle") { if (save.decorOff[id]) delete save.decorOff[id]; else save.decorOff[id] = true; }
+  if (it.kind === "hat" && G.chef) { G.chef.hop = 0.45; quackDuck(G.chef, true); }
+  persist(); setCoins(true); G.bgs = {}; renderShop();
 }
 SCENES.shop = {
   enter() {
@@ -1661,11 +1930,115 @@ SCENES.shop = {
   },
   down(p) { const ch = G.chef; if (Math.abs(p.x - ch.x) < 60 && p.y < ch.y && p.y > ch.y - duckH(ch)) { quackDuck(ch, true); ch.hop = 0.45; burst("heart", ch.x, ch.y - duckH(ch) * 0.8, 3, 90, { max: 1.1, g: -40 }); } },
 };
+// ── tip jar "เลี้ยงพิซซ่าเชฟเป็ด" (UI only: gives nothing, charges nothing; Settings + shop page only) ──
+function tipJarHTML() {
+  return `<div class="tipjar"><div class="tj-h"><b>เลี้ยงพิซซ่าเชฟเป็ด</b><small>สนับสนุนทีมทำเกม · ไม่ได้ของหรือเหรียญเพิ่ม</small></div><div class="tj-row">${TIPS.map((t, i) => `<button class="tj" data-tip="${t.id}"><span class="tj-pz pz${i}"></span><b>${t.th}</b><em>${getStorePrice(t.id)}</em></button>`).join("")}</div></div>`;
+}
+function wireTips(root) { root.querySelectorAll(".tj").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); tipTap(b.dataset.tip); })); }
+async function tipTap(id) {
+  // TODO(parental gate): await parentalGate() before any real purchase; demo shows a note + thank-you preview only.
+  const t = TIPS.find((x) => x.id === id);
+  $("#thanks-tier").textContent = `${t.th} · ${getStorePrice(id)}`;
+  show("#thanks"); animIn($("#thanks .th-card"));
+  audio.quack(1.2, true); setTimeout(() => audio.fanfare(true), 250);
+}
+// ── unlock card (P0-1): after the first L20 clear (once), or from a locked book / the shop button ──
+function openUnlock(from) {
+  $("#ul-buy").innerHTML = `เปิดตำราเล่ม 2–5 · ${getStorePrice("full_unlock")}<small>ซื้อครั้งเดียว</small>`;
+  show("#unlock"); animIn($("#unlock .ul-card")); audio.fanfare(true);
+  if (from === "royal") { save.unlockSeen = true; persist(); }
+}
+function demoNote(th, en) { $("#demo-th").textContent = th; $("#demo-en").textContent = en; show("#demo"); animIn($("#demo .dm-card")); audio.plink(); }
+// King duck praises after the page-4 fill (drawn seal art; no King sprite yet)
+function kingPraise(then) {
+  show("#king"); animIn($("#king .kg-card")); audio.quack(0.7, true); setTimeout(() => audio.fanfare(true), 300);
+  G.kingThen = then;
+}
+// ── book shelf: book 1 open, book 2 peek ("แอบดูเล่ม 2"), 3–5 locked, 6–15 coming later ──
+function openShelf() {
+  const lock = `<img class="sh-lock" src="${UI("ui-lock")}" alt="">`;
+  $("#shelf-list").innerHTML = SHELF.map((b) => {
+    if (b.id === 1) return `<button class="bk open" data-b="1"><span class="bk-n">เล่ม 1</span><b>${b.th}</b><small>${levelStars()}/60 ดาว · เล่นฟรี</small></button>`;
+    if (b.id === 2) return `<button class="bk peek" data-b="2"><img class="bk-art" src="${imgURL("decor-2")}" alt="">${lock}<span class="bk-n">เล่ม 2</span><b>${b.th}</b><small>แอบดูเล่ม 2 · ${b.teaser}</small></button>`;
+    if (b.id <= 5) return `<button class="bk locked" data-b="${b.id}">${lock}<span class="bk-n">เล่ม ${b.id}</span><b>${b.th}</b><small>ปลดล็อกพร้อมเล่ม 2–5</small></button>`;
+    return `<div class="bk soon"><span class="bk-n">เล่ม ${b.id}</span><b>${b.th}</b><small>เร็ว ๆ นี้</small></div>`;
+  }).join("");
+  $("#shelf-list").querySelectorAll("button.bk").forEach((el) => el.addEventListener("click", (e) => { e.stopPropagation(); audio.tap(); const n = +el.dataset.b; if (n === 1) { show("#shelf", false); return; } show("#shelf", false); openUnlock("book"); }));
+  show("#shelf"); animIn($("#shelf .sh-card"));
+}
+// ── duck friends book (who you've met) ──
+function openDucks() {
+  const met = questCtx().ducks;
+  $("#ducks-list").innerHTML = Object.entries(CUSTOMERS).map(([id, c]) => met.has(id) ? `<div class="dk"><img src="${faceURL(id)}" alt=""><b>${c.th}</b><small>${c.roleTh} · ${c.en}</small></div>`
+    : `<div class="dk off"><img src="${faceURL(id)}" alt=""><b>ยังไม่เจอ</b><small>ด่าน ${BOOK.levels.find((L) => L.cust.includes(id))?.index || "?"}</small></div>`).join("");
+  show("#ducks"); animIn($("#ducks .dk-card"));
+}
+// ── daily decree board "ราชโองการประจำวัน" ──
+function questIcon(q) {
+  if (q.type === "memory") return STAT_ICON.eye;
+  if (q.type === "use_topping") return `<img src="${G.toppingIcons[q.params.t]}" alt="">`;
+  if (q.type === "serve_duck") return `<img src="${faceURL(q.params.d)}" alt="">`;
+  if (q.type.startsWith("req_") || q.type === "serve_slices") return reqIcon(q.type === "serve_slices" ? { type: "slices", n: q.params.n } : q.type === "req_nox" ? { type: "nox", top: "onion" } : q.type === "req_nospicy" ? { type: "nospicy", top: "chili" } : { type: q.type.slice(4) });
+  return `<img src="${UI("ui-star")}" alt="">`;
+}
+function openQuests() { renderQuests(); show("#quests"); animIn($("#quests .q-card")); }
+function renderQuests() {
+  const Q = quests();
+  $("#q-day").textContent = `วันที่ ${Q.day} จาก 30`;
+  $("#q-list").innerHTML = Q.list.map((q) => {
+    const pr = progressOf(Q, q), done = pr >= q.target, cl = Q.claimed[q.id], [th, en] = questText(q);
+    const rw = `<span class="q-rw"><img src="${UI("ui-coin")}" alt="">${q.reward.coins}${q.reward.stars ? ` <img src="${UI("ui-star")}" alt="">+${q.reward.stars}` : ""}</span>`;
+    let btn;
+    if (cl) btn = `<button class="qb got" disabled>รับแล้ว<small>Claimed</small></button>`;
+    else if (done) btn = `<button class="qb claim" data-q="${q.id}">รับรางวัล<small>Claim</small></button>`;
+    else if (q.type === "memory") btn = `<button class="qb play" data-play="${q.id}">เล่นภารกิจนี้<small>Play</small></button>`;
+    else btn = `<span class="qb prog">${pr}/${q.target}</span>`;
+    return `<div class="q-item${done ? " done" : ""}${cl ? " claimed" : ""}"><span class="q-ico">${questIcon(q)}</span><span class="q-txt"><b>${th}</b><small>${en}</small><span class="q-bar"><i style="width:${Math.round((pr / q.target) * 100)}%"></i></span></span><span class="q-side">${rw}${btn}</span></div>`;
+  }).join("");
+  const all = allDone(Q);
+  $("#q-chest").innerHTML = `<img src="${UI("seal-gold")}" alt=""><span><b>หีบของพระราชา</b><small>ทำครบ 3 ข้อ · <img src="${UI("ui-coin")}" alt="">${REWARD.chest.coins} <img src="${UI("ui-star")}" alt="">+${REWARD.chest.stars}</small></span>` +
+    (Q.chest ? `<button class="qb got" disabled>รับแล้ว</button>` : all ? `<button class="qb claim" id="q-chest-btn">เปิดหีบ</button>` : `<span class="qb prog">${Q.list.filter((q) => Q.claimed[q.id]).length}/3</span>`);
+  $("#q-list").querySelectorAll(".qb.claim").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); claimQuest(b.dataset.q); }));
+  $("#q-list").querySelectorAll(".qb.play").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); playMemoryQuest(b.dataset.play); }));
+  const cb = $("#q-chest-btn"); if (cb) cb.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); claimChest(); });
+}
+function claimQuest(id) {
+  const Q = quests(), q = Q.list.find((x) => x.id === id); if (!q || Q.claimed[id] || progressOf(Q, q) < q.target) return;
+  Q.claimed[id] = true; save.coins += q.reward.coins; save.bonusStars = (save.bonusStars || 0) + (q.reward.stars || 0);
+  persist(); setCoins(true); audio.fanfare(true); buzz([10, 30, 10]); toast("รับรางวัลแล้ว!", `+${q.reward.coins} coins${q.reward.stars ? " · +1 bonus star" : ""}`);
+  const cbc = $("#cb-coins"); if (cbc) cbc.textContent = save.coins;
+  renderQuests();
+}
+function claimChest() {
+  const Q = quests(); if (Q.chest || !allDone(Q)) return;
+  Q.chest = true; save.coins += REWARD.chest.coins; save.bonusStars = (save.bonusStars || 0) + REWARD.chest.stars;
+  persist(); setCoins(true); audio.fanfare(true); toast("เปิดหีบของพระราชาแล้ว!", `+${REWARD.chest.coins} coins · +1 bonus star`);
+  const cbc = $("#cb-coins"); if (cbc) cbc.textContent = save.coins;
+  renderQuests();
+}
+function playMemoryQuest(id) {
+  const Q = quests(), q = Q.list.find((x) => x.id === id); if (!q) return;
+  G.memArm = { qid: id, previewS: q.params.previewS || null, recipe: q.params.recipe || null };
+  show("#quests", false);
+  const n = curLevel();
+  if (G.scene !== "cookbook") { G.cbThen = () => openIntro(n); goto("cookbook"); } else openIntro(n);
+}
+// stage-space helpers for FX anchored to DOM elements
+function domXY(el) { const r = el.getBoundingClientRect(); return { x: (r.x + r.width / 2 - G.ox) / G.s, y: (r.y + r.height / 2 - G.oy) / G.s }; }
+function plaqueXY() { const el = $("#coins"); if (el && el.offsetParent) return domXY(el); return { x: 330, y: G.st + 26 }; }
+// ink tap ripple (hand-drawn brush ring) at the finger; DOM so it shows over buttons and modals; ≤ 3 at once
+let ripples = 0;
+function tapRipple(e) {
+  if (reduced() || ripples >= 3 || !e || e.clientX == null) return;
+  const r = document.createElement("img"); r.src = imgURL("fx/tap-ripple"); r.className = "ripple"; r.alt = "";
+  r.style.left = e.clientX + "px"; r.style.top = e.clientY + "px"; document.body.appendChild(r); ripples++;
+  setTimeout(() => { r.remove(); ripples--; }, 420);
+}
 // owned decor drawn into the painted shop. back = wall / ceiling items, front = floor items (in front of the counter)
 function drawDecor(c, r, layer) {
   for (const id in DECOR_POS) {
-    if (!save.owned[id] || save.decorOff[id]) continue;
-    const it = shopItem(id), im = it && IMG[it.img], P = DECOR_POS[id]; if (!im) continue;
+    const it0 = shopItem(id); if (!it0 || (it0.cosmetic ? !save.owned[id] || save.decorOff[id] : save.decorEq !== id)) continue;
+    const it = it0, im = it && IMG[it.img], P = DECOR_POS[id]; if (!im) continue;
     const front = id === "decor-lemon" || id === "decor-stool";
     if ((layer === "front") !== front) continue;
     const h = P.h * r.k, w = h * im.width / im.height, x = r.toX(P.x), y = r.toY(P.y);
@@ -1773,45 +2146,20 @@ function chefSay(i) {
   quackDuck(ch, true); ch.hop = 0.35;
 }
 
-// ── v5b: modes ──
-function syncModeUI() {
-  document.querySelectorAll(".mt").forEach((b) => b.classList.toggle("on", b.dataset.m === save.mode));
-  document.querySelectorAll(".mode-note").forEach((n) => { n.textContent = save.mode === "challenge" ? "ช่องอบพอดีแคบลง วัดแป้ง/ซอส/หั่นละเอียดขึ้น · เหรียญ ×1.25" : "สบาย ๆ ช่องอบกว้าง · เหมาะกับเด็ก ๆ"; });
-}
-function setMode(m) {
-  if (!MODES[m] || m === save.mode) { syncModeUI(); return; }
-  save.mode = m; persist(); syncModeUI(); audio.plink(); buzz(8);
-  toast(m === "challenge" ? "โหมดท้าทาย!" : "โหมดง่าย", m === "challenge" ? "Challenge mode" : "Easy mode");
-}
-
-// ── v5b: daily goal ──
-function dailyTick(stats) {
-  const d = daily(); if (d.done) return null;
-  save.daily.prog = Math.min(d.goal.n, d.prog + (stats[d.goal.stat] || 0));
-  if (save.daily.prog >= d.goal.n) { save.daily.done = true; save.coins += d.goal.coins; return d.goal; }
-  return null;
-}
-function dailyHTML(compact) {
-  const d = daily(), g = d.goal, pct = Math.round((d.prog / g.n) * 100);
-  return `<div class="dg${d.done ? " done" : ""}${compact ? " compact" : ""}"><span class="dg-ico">${d.done ? "✓" : "☀"}</span>
-    <span class="dg-txt"><b>ภารกิจวันนี้: ${g.th}</b><small>Today's goal · ${g.en}</small><span class="dg-bar"><i style="width:${pct}%"></i></span></span>
-    <span class="dg-rw">${d.done ? "สำเร็จ!" : `${d.prog}/${g.n}`}<em><i class="coin"></i>+${g.coins}</em></span></div>`;
-}
-
 // ── v5b: star-unlocked corners / festivals ──
 function cornerCards() {
   const ts = totalStars();
   return CORNERS.map((c) => {
     const open = ts >= c.stars, on = save.corner === c.id && open;
-    const ico = c.id === "lantern" && IMG["decor-1"] ? `<img src="${imgURL("decor-1")}" alt="">` : `<span class="snow-ico">❄</span>`;
-    const btn = !open ? `<span class="need">${LOCK_SVG}★ ${ts}/${c.stars}</span>` : `<button class="buy corner${on ? " on" : " use"}" data-c="${c.id}">${on ? "เปิดอยู่ ✓" : "เปิดมุมนี้"}</button>`;
-    return `<div class="it wide${open ? " owned" : " locked"}${on ? " on" : ""}">${ico}<span class="cw"><b>${c.th}</b><small>${c.en} · ปลดล็อกที่ ★${c.stars}</small><span class="csub">${c.sub}</span></span>${btn}</div>`;
+    const ico = c.id === "lantern" && IMG["decor-1"] ? `<img src="${imgURL("decor-1")}" alt="">` : `<img src="${imgURL("fx/sparkle")}" alt="">`;
+    const btn = !open ? `<span class="need"><img src="${UI("ui-lock")}" alt=""><img src="${UI("ui-star")}" alt="">${ts}/${c.stars}</span>` : `<button class="buy corner${on ? " on" : " use"}" data-c="${c.id}">${on ? "เปิดอยู่" : "เปิดมุมนี้"}</button>`;
+    return `<div class="it wide${open ? " owned" : " locked"}${on ? " on" : ""}">${ico}<span class="cw"><b>${c.th}</b><small>${c.en} · ปลดล็อกที่ ${c.stars} ดาว</small><span class="csub">${c.sub}</span></span>${btn}</div>`;
   }).join("");
 }
 function cornerAction(id) {
   audio.tap(); buzz(6);
   save.corner = save.corner === id ? null : id; persist();
-  if (save.corner) { toast("เปิดมุมพิเศษแล้ว!", "Corner on!"); audio.fanfare(true); for (let i = 0; i < 14; i++) emit("sparkle", 195 + (Math.random() - 0.5) * 240, G.st + 80 + Math.random() * 120, { max: 0.9, size: 1.2 }); }
+  if (save.corner) { toast("เปิดมุมพิเศษแล้ว!", "Corner on!"); audio.fanfare(true); for (let i = 0; i < 8; i++) fx("sparkle", 195 + (Math.random() - 0.5) * 240, G.st + 80 + Math.random() * 120, { sp: 30 }); }
   renderShop();
 }
 // festival decor over the painted shop: tint + lantern garland (Loy Krathong) or snow + cool bulbs (winter)
@@ -1858,9 +2206,12 @@ function frame(now) {
     G.cookT = (G.cookT || 0) + dt;
     if (G.tut) G.tut.t += dt;
     if (G.mini) { updateDuck(G.mini, dt); if (G.mini.moodT > 0 && (G.mini.moodT -= dt) <= 0) G.mini.mood = "neutral"; }
-    if (G.day && G.day.def.time) { const n = Math.floor(G.cookT); if (n !== G.timerN) { G.timerN = n; $("#timer-n").textContent = n + "/" + G.day.def.time; $("#timer").classList.toggle("late", n > G.day.def.time); } }
+    if (G.day && G.day.def.time) { const lim = Math.round(G.day.def.time * (1 + getPerk("patience"))), n = Math.floor(G.cookT); if (n !== G.timerN) { G.timerN = n; $("#timer-n").textContent = n + "/" + lim; $("#timer").classList.toggle("late", n > lim); } }
   }
-  updateParts(dt);
+  // fps sample (QA + auto quality: below 45 fps the FX counts halve)
+  G.fpsN = (G.fpsN || 0) + 1; G.fpsT = (G.fpsT || 0) + (now - (G.fpsLast || now)) / 1000; G.fpsLast = now;
+  if (G.fpsT >= 1) { G.fps = G.fpsN / G.fpsT; G.fpsN = 0; G.fpsT = 0; fxQuality(G.fps); }
+  updateParts(dt); fxUpdate(dt);
   updateTrans(dt);
   G.shake = Math.max(0, G.shake - dt * 30);
   render();
@@ -1871,7 +2222,9 @@ function render() {
   const shx = G.shake ? (Math.random() - 0.5) * G.shake : 0, shy = G.shake ? (Math.random() - 0.5) * G.shake : 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
-  const bgName = { title: "shop", order: "shop", serve: "shop", result: "shop", map: "shop", dayend: "shop", shop: "dio", oven: "oven" }[sc] || "table";
+  if (sc === "cookbook" && !G.trans && !parts.length && !fxCount() && G.cbDrawn) return; // static page behind the DOM book
+  G.cbDrawn = sc === "cookbook";
+  const bgName = { title: "shop", order: "shop", serve: "shop", result: "shop", cookbook: "book", dayend: "shop", shop: "dio", oven: "oven" }[sc] || "table";
   if (sc !== "result") ctx.drawImage(bg(bgName), shx * G.dpr * G.s, shy * G.dpr * G.s, cv.width, cv.height);
   const k = G.s * G.dpr;
   ctx.setTransform(k, 0, 0, k, (G.ox + shx * G.s) * G.dpr, (G.oy + shy * G.s) * G.dpr);
@@ -1896,6 +2249,7 @@ function render() {
   if (G.mini && STEP_SCENES.includes(sc)) drawMini(ctx);
   if (G.tut && STEP_SCENES.includes(sc)) drawTut(ctx);
   drawParts(ctx);
+  fxDraw(ctx);
   drawTrans(ctx);
 }
 // v5: the customer keeps watching while you cook — small sprite at the right edge, beside the pizza's upper half
@@ -1955,9 +2309,9 @@ function applySettings() {
 }
 function openSettings() {
   show("#settings"); applySettings(); G.paused = true;
-  show("#btn-tomap", !!G.day || ["shop", "dayend"].includes(G.scene));
-  syncModeUI();
-  $("#mode-set-note").textContent = STEP_SCENES.includes(G.scene) || ["order", "serve", "result"].includes(G.scene) ? "เปลี่ยนโหมดแล้วจะใช้กับวันถัดไป · applies from the next day" : "";
+  show("#btn-tomap", G.scene !== "cookbook");
+  $("#set-rm").checked = !!save.reduceMotion;
+  if (!$("#set-tips").dataset.on) { $("#set-tips").innerHTML = tipJarHTML(); wireTips($("#set-tips")); $("#set-tips").dataset.on = 1; }
   audio.fireStop();
 }
 function closeSettings() {
@@ -1965,12 +2319,20 @@ function closeSettings() {
   if (G.scene === "oven" && G.ov && G.ov.phase === "bake") audio.fireStart();
 }
 function leaveTo(scene) { closeSettings(); audio.fireStop(); show("#sharebox", false); G.mini = null; goto(scene); }
+function afterLevel(n) {
+  // back to the cookbook: a first clear fills its zone with colour, then the next level card (or the L20 unlock moment)
+  const next = n + 1 <= DAY_COUNT ? () => openIntro(n + 1) : null;
+  const unlockFlow = G.pendingUnlock ? () => { G.pendingUnlock = false; kingPraise(() => openUnlock("royal")); } : null;
+  if (G.cbAnim) G.cbAnim.then = unlockFlow || next; else G.cbThen = unlockFlow || next;
+  goto("cookbook");
+}
 function wireUI() {
-  wireBtn("#btn-start", () => { audio.unlock(); goto("map"); });
+  wireBtn("#btn-start", () => { audio.unlock(); goto("cookbook"); });
   wireBtn("#btn-sound", () => { save.muted = !save.muted; persist(); applySettings(); if (!save.muted) audio.plink(); });
   wireBtn("#btn-take", () => { show("#bubble", false); show("#btn-take", false); G.step = 0; goto("dough"); });
   wireBtn("#btn-done", () => { const S = SCENES[G.scene]; if (S && S.finish) S.finish(); });
   wireBtn("#btn-pull", () => SCENES.oven.pull());
+  wireBtn("#btn-peek", () => peekMemory());
   wireBtn("#btn-next", () => { if (G.day.i + 1 < G.day.orders.length) { G.day.i++; goto("order"); } else goto("dayend"); });
   wireBtn("#btn-share", () => openShare());
   wireBtn("#btn-share-close", () => show("#sharebox", false));
@@ -1978,32 +2340,44 @@ function wireUI() {
   wireBtn("#btn-gear", () => openSettings());
   wireBtn("#coins", () => { if ($("#coins").classList.contains("tappable")) { G.shopBack = G.scene; goto("shop"); } });
   wireBtn("#btn-shop-t", () => { G.shopBack = "title"; goto("shop"); });
-  wireBtn("#btn-shop-m", () => { G.shopBack = "map"; goto("shop"); });
-  wireBtn("#btn-shop-back", () => goto(G.shopBack === "title" ? "title" : "map"));
-  wireBtn("#btn-map-home", () => goto("title"));
-  wireBtn("#btn-in-back", () => show("#intro", false));
+  wireBtn("#btn-shop-back", () => goto(G.shopBack === "title" ? "title" : "cookbook"));
+  wireBtn("#btn-in-back", () => { show("#intro", false); G.memArm = null; });
   wireBtn("#btn-in-go", () => startDay(G.introDay));
-  wireBtn("#btn-de-map", () => goto("map"));
+  wireBtn("#btn-de-map", () => afterLevel(DAY_COUNT + 1));
   wireBtn("#btn-de-retry", () => startDay(G.day.n));
-  wireBtn("#btn-de-next", () => { const n = G.day.n + 1; goto("map"); setTimeout(() => openIntro(n), 450); });
-  document.querySelectorAll("#shop-tabs .tab").forEach((t) => t.addEventListener("click", () => { shopTab = t.dataset.k; audio.tap(); renderShop(); }));
+  wireBtn("#btn-de-next", () => afterLevel(G.day.n));
+  document.querySelectorAll("#shop-tabs .tab").forEach((t) => t.addEventListener("click", (e) => { shopTab = t.dataset.k; audio.tap(); tapRipple(e); renderShop(); }));
   wireBtn("#btn-close", () => closeSettings());
-  wireBtn("#btn-retry", () => { G.day.results.pop(); goto("order"); });
+  wireBtn("#btn-retry", () => { G.day.results.pop(); if (G.memory) G.memArm = G.memLast; goto("order"); });
   wireBtn("#btn-tut-ok", () => { tutHide(); });
   wireBtn("#btn-tut-skip", () => { save.tut.off = true; persist(); tutHide(); toast("ข้ามบทสอนแล้ว", "Tutorial skipped"); });
   wireBtn("#btn-tut-replay", () => { save.tut = { seen: {}, off: false }; persist(); toast("บทสอนจะแสดงอีกครั้งตอนทำพิซซ่า", "Tutorial will play again"); closeSettings(); });
-  document.querySelectorAll(".mt").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); setMode(b.dataset.m); }));
   wireBtn("#btn-home", () => leaveTo("title"));
-  wireBtn("#btn-tomap", () => leaveTo("map"));
+  wireBtn("#btn-tomap", () => leaveTo("cookbook"));
+  // v5c modals
+  wireBtn("#btn-q-close", () => { show("#quests", false); if (G.scene === "cookbook") renderCookbook(); });
+  wireBtn("#btn-sh-close", () => show("#shelf", false));
+  wireBtn("#btn-dk-close", () => show("#ducks", false));
+  wireBtn("#btn-th-ok", () => show("#thanks", false));
+  wireBtn("#btn-dm-ok", () => show("#demo", false));
+  wireBtn("#btn-kg-ok", () => { show("#king", false); const t = G.kingThen; G.kingThen = null; if (t) t(); });
+  wireBtn("#ul-buy", async () => { await parentalGate(); demoNote("เดโม · ยังไม่เปิดขาย", "Demo · not on sale yet"); }); // TODO(StoreKit): purchase('full_unlock')
+  wireBtn("#ul-later", () => show("#unlock", false));
+  wireBtn("#ul-restore", async () => { await restorePurchases(); demoNote("เดโม · ยังไม่มีการซื้อให้กู้คืน", "Demo · nothing to restore yet"); });
+  wireBtn("#set-restore", async () => { await restorePurchases(); demoNote("เดโม · ยังไม่มีการซื้อให้กู้คืน", "Demo · nothing to restore yet"); });
+  wireBtn("#set-books", () => { closeSettings(); openUnlock("settings"); });
+  ["#quests", "#shelf", "#ducks", "#thanks", "#demo", "#unlock"].forEach((id) => $(id).addEventListener("pointerdown", (e) => { if (e.target === $(id)) show(id, false); }));
   $("#set-sound").addEventListener("change", (e) => { save.muted = !e.target.checked; persist(); applySettings(); });
   $("#set-music").addEventListener("change", (e) => { save.music = e.target.checked; persist(); applySettings(); });
   $("#set-vol").addEventListener("input", (e) => { save.vol = e.target.value / 100; persist(); audio.setVolume(save.vol); audio.plink(); });
   $("#set-vib").addEventListener("change", (e) => { save.haptics = e.target.checked; persist(); buzz(20); });
+  $("#set-rm").addEventListener("change", (e) => { save.reduceMotion = e.target.checked; persist(); applyMotion(); });
   if (!canVibrate) { $("#row-vib").classList.add("hide"); }
   $("#set-note").textContent = `${GAME_TITLE} ${VERSION} · ${TAGLINE_TH}`;
   $("#settings").addEventListener("pointerdown", (e) => { if (e.target.id === "settings") closeSettings(); });
   $("#sharebox").addEventListener("pointerdown", (e) => { if (e.target.id === "sharebox") show("#sharebox", false); });
 }
+function applyMotion() { const r = reduced(); document.body.classList.toggle("rm", r); fxReduced(r); }
 
 // ── v5: shareable recipe card (canvas → PNG; Web Share with files when supported, else download) ──
 function roundRect(g, x, y, w, h, r) { rr(g, x, y, w, h, r); }
@@ -2120,7 +2494,9 @@ function exposeHook() {
         dough: P?.dough, sauce: P ? coverage(P.sauceGrid, covRad()) : 0, cheese: P ? coverage(P.cheeseGrid, covRad()) : 0, cheese2: P?.cheese2 ?? 0,
         toppings: toppingCounts(), bake: P?.bake, ovenPhase: G.ov?.phase ?? null, cuts: P?.cuts.length ?? 0, sliceCuts: G.order ? sliceCuts() : 4,
         scores: P?.scores, result: G.score, audioReady: audio.ready, muted: save.muted, miniVisible: !!G.mini, shared: G.shared || 0,
-        bakeZone: bakeZone(), mode: save.mode, dayMode: G.day?.mode ?? null, corner: save.corner, totalStars: totalStars(),
+        bakeZone: bakeZone(), corner: save.corner, totalStars: totalStars(), levelStars: levelStars(), bonusStars: save.bonusStars, paid: save.paid,
+        memory: G.memory ? { previewS: G.memory.previewS, peeks: G.memory.peeks, targets: G.memory.targets } : null, memResult: G.memResult, fps: G.fps || 0, fx: fxCount(), particles: parts.length,
+        cbPage: G.cbPage || null, equipped: { hat: save.hat, plate: save.plate, decor: save.decorEq }, reduced: reduced(), ver: save.ver,
       };
     },
     toClient,
@@ -2144,19 +2520,22 @@ function exposeHook() {
     reactionTier,
     // v5b hooks
     get tut() { return { visible: !$("#tut").classList.contains("hide"), key: G.tut?.key ?? null, off: save.tut.off, seen: save.tut.seen }; },
-    get mode() { return save.mode; },
+    getPerk, perks: () => ({ doughTol: getPerk("doughTol"), bakeWindow: getPerk("bakeWindow"), coinMult: getPerk("coinMult"), scoreBonusPct: getPerk("scoreBonusPct"), sauceSpeed: getPerk("sauceSpeed") }),
+    quests() { const Q = quests(); return { day: Q.day, list: Q.list.map((q) => ({ id: q.id, type: q.type, params: q.params, target: q.target, prog: progressOf(Q, q), claimed: !!Q.claimed[q.id], text: questText(q)[0] })), chest: Q.chest }; },
+    armMemory(qid) { G.memArm = { qid: qid || "test", previewS: null, recipe: null }; },
+    migrate, levels: () => BOOK.levels.map((L) => ({ id: L.id, index: L.index, page: L.page, tier: L.tier, th: L.th, stars: L.stars, bake: L.bake, orders: dayDef(L.index).orders })),
     setToday(d) { todayOverride = d; },
-    daily() { const d = daily(); return { date: d.date, id: d.id, prog: d.prog, done: d.done, n: d.goal.n, coins: d.goal.coins, stat: d.goal.stat }; },
-    seedStars(n) { for (let k = 1; k <= 12 && n > 0; k++) { const v = Math.min(3, n); save.days[k] = v; n -= v; } persist(); },
+    seedStars(n) { for (let k = 1; k <= DAY_COUNT && n > 0; k++) { const v = Math.min(3, n); save.days[k] = v; n -= v; } persist(); },
     totalStars,
     ordersFor(n) { const f = activeCorner(); return dayOrders(n, f ? f.id : null).map((o) => o.recipe); },
-    zoneFor(n, m) { const D = difficulty(dayDef(n), m); return { bake: D.bake, width: +(D.bake[1] - D.bake[0]).toFixed(3), tol: +D.tol.toFixed(3) }; },
+    zoneFor(n) { const D = withPerks(difficulty(dayDef(n))); return { bake: D.bake, width: +(D.bake[1] - D.bake[0]).toFixed(3), tol: +D.tol.toFixed(3) }; },
     // balance check: a "good player" (small, realistic errors) per step → order total, using the game's own scoring functions
-    scoreSim(n, m, seed = 1) {
-      const D = difficulty(dayDef(n), m), Rn = rng(seed * 101 + n), j = (a) => (Rn() * 2 - 1) * a;
-      const Z = { lo: D.bake[0], hi: D.bake[1] }, aim = (Z.lo + Z.hi) / 2 + j(0.035); // human reaction error ≈ ±0.035 (≈0.18 s)
-      const p = { dough: doughScoreF(Math.abs(j(0.03)), D.tol), sauce: sauceScoreF(0.95 + j(0.03), 0.4 + Rn() * 0.6, D), cheese: clamp((0.9 + j(0.06)) / D.cheeseNeed),
-        toppings: 1, bake: bakeScoreF(aim, Z, D), slice: sliceScoreF(4, 4, 0.25 + Rn() * 0.35, 0.05 + Rn() * 0.08, D) };
+    // no-perk "average player" check: every level must reach ≥1 star without shop items
+    scoreSim(n, m, seed = 1) { // m = "avg" → an average player (about twice the errors of a good player)
+      const D = difficulty(dayDef(n)), Rn = rng(seed * 101 + n), j = (a) => (Rn() * 2 - 1) * a, e = m === "avg" ? 2 : 1;
+      const Z = { lo: D.bake[0], hi: D.bake[1] }, aim = (Z.lo + Z.hi) / 2 + j(0.035 * e); // human reaction error ≈ ±0.035 (≈0.18 s)
+      const p = { dough: doughScoreF(Math.abs(j(0.03 * e)), D.tol), sauce: sauceScoreF(0.95 - 0.03 * (e - 1) + j(0.03), (0.4 + Rn() * 0.6) * e, D), cheese: clamp((0.9 - 0.03 * (e - 1) + j(0.06)) / D.cheeseNeed),
+        toppings: m === "avg" ? 0.93 : 1, bake: bakeScoreF(aim, Z, D), slice: sliceScoreF(4, 4, (0.25 + Rn() * 0.35) * e, (0.05 + Rn() * 0.08) * e, D) };
       let t = 0; for (const k in WEIGHTS) t += WEIGHTS[k] * p[k];
       return { total: Math.round(t), parts: p };
     },
@@ -2182,8 +2561,17 @@ export async function boot() {
   const unlock = () => { audio.unlock(); applySettings(); };
   ["pointerdown", "touchend", "click"].forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
   applySettings();
+  applyMotion();
+  matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", applyMotion);
+  fxInit(IMG, () => parts.length);
   setCoins();
-  enterScene("title");
+  // QA / demo debug params: ?debug=l20 (jump to level 20), ?debug=unlock (the L20 unlock moment), ?debug=all (open every level)
+  const dbg = new URLSearchParams(location.search).get("debug");
+  if (dbg === "l20" || dbg === "unlock" || dbg === "all") { for (let k = 1; k < DAY_COUNT; k++) save.days[k] = Math.max(save.days[k] || 0, dbg === "all" ? 1 : 2); }
+  if (dbg === "unlock") { save.days[DAY_COUNT] = 0; delete save.days[DAY_COUNT]; G.cbAnim = { n: DAY_COUNT, then: () => kingPraise(() => openUnlock("royal")) }; save.days[DAY_COUNT] = 2; enterScene("cookbook"); }
+  else if (dbg === "l20") { enterScene("cookbook"); setTimeout(() => openIntro(DAY_COUNT), 300); }
+  else if (dbg === "all") enterScene("cookbook");
+  else enterScene("title");
   const ld = $("#loading"); ld.classList.add("out"); setTimeout(() => ld.remove(), 400);
   requestAnimationFrame(frame);
 }

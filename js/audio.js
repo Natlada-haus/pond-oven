@@ -96,6 +96,71 @@ export class Audio {
     s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
   }
 
+  // ── v5c SFX set A (Nadda 30 Nov): ported from mockups/effects/sfx/make-sfx.py as live WebAudio synthesis ──
+  _var(k) { return 1 + (Math.random() * 2 - 1) * k; }
+  _bell(f, t, d, v) {
+    const c = this.ctx, out = c.createGain(); out.connect(this.sfx);
+    [[1, 1, 5], [2, 0.35, 9], [3.01, 0.12, 14]].forEach(([m, a, dec]) => {
+      const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * m;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(a * v, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(d, 5 / dec + 0.05));
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.05);
+    });
+  }
+  /** cheese-A: one soft grater stroke ("rrr" = noise AM'd at ~136 Hz, band-passed) + a few shred tinkles. ≥90 ms apart. */
+  cheeseA() {
+    if (!this._ok("cheeseA", 90)) return;
+    const c = this.ctx, t = c.currentTime, r = this._var(0.04), d = 0.15;
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const am = c.createGain(); am.gain.value = 0.55;
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 136 * r; lg.gain.value = 0.45; lfo.connect(lg); lg.connect(am.gain);
+    const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2100 * r; bp.Q.value = 1.3;
+    const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4000;
+    const env = c.createGain(); env.gain.setValueAtTime(0.0001, t);
+    const curve = new Float32Array(16); for (let i = 0; i < 16; i++) curve[i] = 0.0001 + 0.5 * Math.pow(Math.sin(Math.PI * i / 15), 1.5);
+    env.gain.setValueCurveAtTime(curve, t, d);
+    s.connect(am); am.connect(bp); bp.connect(lp); lp.connect(env); env.connect(this.sfx);
+    s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02); lfo.start(t); lfo.stop(t + d + 0.02);
+    for (let i = 0; i < 2; i++) { const f = 2000 + Math.random() * 900; this._tone({ f0: f * r, f1: f * 0.92 * r, dur: 0.05, vol: 0.035, delay: 0.03 + i * 0.05 + Math.random() * 0.02 }); }
+  }
+  /** topping-A: round soft "pup" 520→300 Hz + tiny felt thump; ±6 % pitch + small rise per piece in a row. ≥40 ms. */
+  toppingA(p = 1) {
+    if (!this._ok("toppingA", 40)) return;
+    const now = performance.now(); this._row = now - (this._rowT || 0) < 1500 ? Math.min(8, (this._row || 0) + 1) : 0; this._rowT = now;
+    const k = p * this._var(0.06) * (1 + this._row * 0.01);
+    this._tone({ f0: 520 * k, f1: 300 * k, dur: 0.09, vol: 0.32, attack: 0.004 });
+    this._noise({ dur: 0.03, vol: 0.09, type: "lowpass", f0: 900, attack: 0.001 });
+  }
+  /** sauce-A: liquid blop rising 260→620 Hz, low-passed. ≥120 ms while dragging. */
+  sauceA() {
+    if (!this._ok("sauceA", 120)) return;
+    const c = this.ctx, t = c.currentTime, k = this._var(0.06);
+    const o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2000;
+    o.frequency.setValueAtTime(260 * k, t); o.frequency.exponentialRampToValueAtTime(620 * k, t + 0.11);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(lp); lp.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 0.15);
+  }
+  /** correct-A: music-box E6 → A6. ≥150 ms. */
+  correctA(step = 0) {
+    if (!this._ok("correctA", 150)) return;
+    const t = this.ctx.currentTime, k = this._var(0.03) * Math.pow(2, (Math.min(step, 6) * 2) / 12 * 0.25);
+    this._bell(1319 * k, t, 0.45, 0.07); this._bell(1760 * k, t + 0.08, 0.6, 0.056);
+  }
+  /** wrong-A: soft 2-note "boo-op" (triangle, low-passed). Never a buzzer. ≥250 ms. */
+  wrongA() {
+    if (!this._ok("wrongA", 250)) return;
+    const c = this.ctx, t = c.currentTime, k = this._var(0.03), lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1500; lp.connect(this.sfx);
+    [[392, 370, 0, 0.12], [330, 300, 0.13, 0.16]].forEach(([a, b, dl, d]) => {
+      const o = c.createOscillator(), g = c.createGain(); o.type = "triangle";
+      o.frequency.setValueAtTime(a * k, t + dl); o.frequency.exponentialRampToValueAtTime(b * k, t + dl + d);
+      g.gain.setValueAtTime(0.0001, t + dl); g.gain.linearRampToValueAtTime(0.16, t + dl + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dl + d);
+      o.connect(g); g.connect(lp); o.start(t + dl); o.stop(t + dl + d + 0.05);
+    });
+  }
+  /** soft stamp thunk + tiny chime (level-clear stamp) */
+  stamp() { if (!this._ok("stamp", 200)) return; this._tone({ f0: 180, f1: 80, dur: 0.18, vol: 0.32 }); this._noise({ dur: 0.08, vol: 0.08, type: "lowpass", f0: 600 }); this._bell(1568, this.ctx.currentTime + 0.12, 0.5, 0.05); }
+  /** music-box arpeggio up (page colour fill) */
+  arp() { if (!this._ok("arp", 300)) return; const t = this.ctx.currentTime; [1047, 1319, 1568].forEach((f, i) => this._bell(f, t + i * 0.12, 0.6, 0.06)); }
+
   // ── SFX ──
   tap() { if (!this._ok("tap", 40)) return; this._tone({ type: "sine", f0: 880, f1: 660, dur: 0.07, vol: 0.18 }); }
   pop(p = 1) {
