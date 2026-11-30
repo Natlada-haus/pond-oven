@@ -8,8 +8,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#D18B72">
 <meta name="format-detection" content="telephone=no">
-<title>Pond Oven (prototype)</title>
-<link rel="preload" href="assets/fonts/Mitr-Medium.ttf" as="font" type="font/ttf" crossorigin>
+<meta name="description" content="Pond Oven — ร้านพิซซ่าริมบึงของเชฟเป็ด เกมทำพิซซ่าน่ารัก ๆ บนมือถือ · A cozy duck pizza-making game.">
+<title>Pond Oven — ร้านพิซซ่าริมบึงของเชฟเป็ด</title>
+<link rel="preload" href="assets/fonts/KabKabRounded-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/KabKabRounded-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -21,7 +23,8 @@
   <div id="hud">
     <div id="order" class="panel hide"><canvas id="face" width="132" height="132"></canvas><div class="o-txt"><div class="o-name" id="o-name"></div><div class="o-chips" id="o-chips"></div></div></div>
     <div class="hud-r">
-      <div id="coins" class="pill"><i class="coin"></i><span id="coin-n">0</span></div>
+      <div id="timer" class="pill small hide"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="13" r="8" fill="#FFF9EC" stroke="#6B3E2A" stroke-width="2.2"/><path d="M12 13V9M10 3h4" stroke="#6B3E2A" stroke-width="2.2" stroke-linecap="round"/></svg><span id="timer-n">0</span></div>
+      <button id="coins" class="pill" aria-label="shop"><i class="coin"></i><span id="coin-n">0</span></button>
       <button id="btn-gear" class="btn round cream" aria-label="settings">
         <svg viewBox="0 0 24 24" width="24" height="24"><path fill="#6B3E2A" d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.9-.1-1.5 1.8-1.5-1.9-3.3-2.2.8a7.7 7.7 0 0 0-1.3-.8l-.4-2.3H12.3l-.4 2.3c-.5.2-.9.5-1.3.8l-2.2-.8-1.9 3.3L8.3 12l-.1 1.5-1.8 1.5 1.9 3.3 2.2-.8c.4.3.8.6 1.3.8l.4 2.3h3.8l.4-2.3c.5-.2.9-.5 1.3-.8l2.2.8 1.9-3.3-1.8-1.5Z" transform="translate(-2.2 -1)"/></svg>
       </button>
@@ -29,6 +32,7 @@
   </div>
 
   <div id="instr" class="panel hide"><div class="dots" id="dots"></div><div class="i-th" id="i-th"></div><div class="i-en" id="i-en"></div></div>
+  <div id="say" class="hide"><span id="say-th"></span><small id="say-en"></small></div>
 
   <div id="tray-labels" class="hide"></div>
 
@@ -51,51 +55,122 @@
     <button id="btn-sound" class="btn round cream" aria-label="sound">
       <svg id="ico-snd" viewBox="0 0 24 24" width="26" height="26"><path fill="#6B3E2A" d="M4 9h4l5-4v14l-5-4H4z"/><path id="snd-waves" fill="none" stroke="#6B3E2A" stroke-width="2" stroke-linecap="round" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path id="snd-x" fill="none" stroke="#C8432F" stroke-width="2.4" stroke-linecap="round" d="M16 9l5 6M21 9l-5 6" style="display:none"/></svg>
     </button>
+    <button id="btn-shop-t" class="btn cream shop-btn">ร้านของแต่ง<small>Shop</small></button>
     <div class="t-hint">แตะเชฟเป็ดได้นะ ♥<small>tap the chef!</small></div>
+  </div>
+
+  <!-- Day map -->
+  <div id="map" class="hide">
+    <div class="map-panel panel">
+      <div class="set-ribbon">เลือกวัน<small>Days</small></div>
+      <div class="map-list scroll" id="map-list"></div>
+    </div>
+    <button id="btn-map-home" class="btn cream map-home">หน้าแรก<small>Title</small></button>
+    <button id="btn-shop-m" class="btn cream shop-btn">ร้านของแต่ง<small>Shop</small></button>
+  </div>
+
+  <!-- Day intro card -->
+  <div id="intro" class="hide">
+    <div class="intro-card panel">
+      <div class="set-ribbon" id="in-rib"></div>
+      <div class="in-title" id="in-title"></div>
+      <div class="in-story" id="in-story"></div>
+      <div class="in-goal" id="in-goal"></div>
+      <div class="in-stars" id="in-stars"></div>
+      <div class="in-new" id="in-new"></div>
+      <div class="in-btns">
+        <button id="btn-in-back" class="btn cream">กลับ<small>Back</small></button>
+        <button id="btn-in-go" class="btn mint">เริ่มวัน!<small>Start day</small></button>
+      </div>
+    </div>
   </div>
 
   <!-- Order bubble -->
   <div id="bubble" class="bubble hide">
-    <div class="b-who"><b id="b-name"></b><span id="b-role"></span></div>
+    <div class="b-who"><b id="b-name"></b><span id="b-role"></span><span class="b-day" id="b-day"></span></div>
     <div class="b-line" id="b-line"></div>
     <div class="b-line-en" id="b-line-en"></div>
     <div class="recipe-card">
       <div class="rc-title"><span id="rc-th"></span><small id="rc-en"></small></div>
       <div class="rc-items" id="rc-items"></div>
+      <div class="rc-reqs" id="rc-reqs"></div>
     </div>
   </div>
   <button id="btn-take" class="btn mint big hide">ทำเลย!<small>Let's cook!</small></button>
 
-  <!-- Result popup (reference style) -->
+  <!-- Result popup -->
   <div id="result" class="hide">
     <div class="r-bubble">
       <div class="r-ribbon"><span id="r-rib"></span><small id="r-rib-en"></small></div>
-      <div class="r-line" id="r-line"></div>
       <div class="r-name" id="r-name"></div>
+      <div class="r-line" id="r-line"></div>
     </div>
-    <div class="xp-badge" id="r-xp">+0 XP</div>
+    <div class="xp-badge" id="r-xp"></div>
     <div class="r-bottom">
       <div class="stars" id="r-stars"></div>
       <div class="r-score" id="r-score"></div>
       <div class="r-break" id="r-break"></div>
     </div>
-    <div class="r-coins" id="r-coins"></div>
+    <button id="btn-share" class="btn cream share-btn"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7.5h14V12" fill="none" stroke="#6B3E2A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>แชร์<small>Share</small></span></button>
     <button id="btn-next" class="btn mint big">ต่อไป<small>Next</small></button>
   </div>
 
-  <div id="toast" class="hide"><span id="toast-th"></span><small id="toast-en"></small></div>
+  <!-- Day complete -->
+  <div id="dayend" class="hide">
+    <div class="de-card panel">
+      <div class="set-ribbon" id="de-rib"></div>
+      <div class="de-stars stars" id="de-stars"></div>
+      <div class="de-total" id="de-total"></div>
+      <div class="de-line" id="de-line"></div>
+      <div class="de-list" id="de-list"></div>
+      <div class="de-coins" id="de-coins"></div>
+      <div class="de-new" id="de-new"></div>
+    </div>
+    <div class="de-btns">
+      <button id="btn-de-map" class="btn cream">แผนที่<small>Days</small></button>
+      <button id="btn-de-retry" class="btn cream">เล่นอีกครั้ง<small>Retry</small></button>
+      <button id="btn-de-next" class="btn mint">วันต่อไป<small>Next day</small></button>
+    </div>
+  </div>
 
-  <!-- Settings -->
-  <div id="settings" class="hide">
-    <div class="set-panel">
-      <div class="set-ribbon">ตั้งค่า<small>Settings</small></div>
-      <label class="row"><span>เสียง<small>Sound</small></span><input type="checkbox" id="set-sound"><i class="tog"></i></label>
-      <label class="row"><span>เพลง<small>Music</small></span><input type="checkbox" id="set-music"><i class="tog"></i></label>
-      <div class="row"><span>ความดัง<small>Volume</small></span><input type="range" id="set-vol" min="0" max="100" step="1"></div>
-      <label class="row" id="row-vib"><span>สั่น<small>Vibrate</small></span><input type="checkbox" id="set-vib"><i class="tog"></i></label>
-      <button id="btn-home" class="btn cream">กลับหน้าแรก<small>Title screen</small></button>
-      <button id="btn-close" class="btn mint">ตกลง<small>OK</small></button>
-      <div class="set-note" id="set-note"></div>
+  <!-- Coin shop -->
+  <div id="shop" class="hide">
+    <div class="shop-panel panel">
+      <div class="set-ribbon">ร้านของแต่ง<small>Shop</small></div>
+      <div class="shop-tabs" id="shop-tabs">
+        <button class="tab on" data-k="hat">หมวกเชฟ<small>Hats</small></button>
+        <button class="tab" data-k="plate">จาน<small>Plates</small></button>
+        <button class="tab" data-k="decor">แต่งร้าน<small>Decor</small></button>
+      </div>
+      <div class="shop-grid scroll" id="shop-grid"></div>
+    </div>
+    <button id="btn-shop-back" class="btn mint shop-back">กลับ<small>Back</small></button>
+  </div>
+
+  <div id="toast" class="hide"><span id="toast-th"></span><small id="toast-en"></small></div>
+</div>
+
+<!-- Modals live outside the scaled stage so their backdrop covers the whole screen (above every HUD button) -->
+<div id="settings" class="modal hide">
+  <div class="set-panel">
+    <div class="set-ribbon">ตั้งค่า<small>Settings</small></div>
+    <label class="row"><span>เสียง<small>Sound</small></span><input type="checkbox" id="set-sound"><i class="tog"></i></label>
+    <label class="row"><span>เพลง<small>Music</small></span><input type="checkbox" id="set-music"><i class="tog"></i></label>
+    <div class="row"><span>ความดัง<small>Volume</small></span><input type="range" id="set-vol" min="0" max="100" step="1"></div>
+    <label class="row" id="row-vib"><span>สั่น<small>Vibrate</small></span><input type="checkbox" id="set-vib"><i class="tog"></i></label>
+    <button id="btn-tomap" class="btn cream">กลับแผนที่<small>Day map</small></button>
+    <button id="btn-home" class="btn cream">กลับหน้าแรก<small>Title screen</small></button>
+    <button id="btn-close" class="btn mint">ตกลง<small>OK</small></button>
+    <div class="set-note" id="set-note"></div>
+  </div>
+</div>
+
+<div id="sharebox" class="modal hide">
+  <div class="share-panel">
+    <img id="share-img" alt="">
+    <div class="share-btns">
+      <button id="btn-share-close" class="btn cream">ปิด<small>Close</small></button>
+      <button id="btn-share-go" class="btn mint"><span id="share-go-th">แชร์รูป</span><small id="share-go-en">Share</small></button>
     </div>
   </div>
 </div>

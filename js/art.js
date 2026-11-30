@@ -66,6 +66,19 @@ export function drawDuckSprite(c, img, o) {
   if (o.flip) c.scale(-1, 1);
   c.imageSmoothingQuality = "high";
   c.drawImage(img, -w / 2, -h, w, h);
+  if (o.hat) drawHatOn(c, o.hat, w, h);
+  c.restore();
+}
+/** v5: shop chef hat layered over Chef Pang's own white hat (chef.webp is 474×720; its hat spans x 97–340,
+ *  y 0–175). The hat sprite's cuff sits at ~75% of its height and covers the old hat's base. */
+export const HAT_FIT = { cx: 214, bottom: 186, w: 300, rot: -0.07 };
+function drawHatOn(c, hat, w, h) {
+  const kx = w / 474, ky = h / 720, f = HAT_FIT;
+  const hw = f.w * kx, hh = hw * hat.height / hat.width;
+  c.save();
+  c.translate(-w / 2 + f.cx * kx, -h + f.bottom * ky);
+  c.rotate(f.rot);
+  c.drawImage(hat, -hw / 2, -hh, hw, hh);
   c.restore();
 }
 
@@ -242,7 +255,23 @@ export function renderPizza(cv, P, t) {
     g.beginPath(); g.arc(0, 0, d * 0.93, Math.PI * 1.1, Math.PI * 1.5); g.stroke();
   }
   g.lineCap = "butt";
-  if (b < 0.35) {
+  // v5: painted raw dough (dough.webp) scaled to the player's stretch; it fades into the code-painted golden
+  // crust as the bake goes on (raw look on the table, toasted look out of the oven).
+  // keeps ~half of the painted texture after baking; the rim is then toasted golden with a warm multiply
+  const rawA = raw ? 1 : clamp(1 - (b - 0.12) / 0.55, 0.5, 1);
+  if (rawA > 0 && IMG.dough) {
+    g.save(); shape(); g.clip(); g.globalAlpha = rawA;
+    g.drawImage(IMG.dough, -d * 1.004, -d * 1.004, d * 2.008, d * 2.008);
+    const tk = clamp((b - 0.25) / 0.65);
+    if (tk > 0) {
+      g.globalAlpha = 1; g.globalCompositeOperation = "multiply";
+      const rg = g.createRadialGradient(0, 0, d * 0.8, 0, 0, d);
+      rg.addColorStop(0, `rgba(226,160,80,${0.25 * tk})`); rg.addColorStop(0.55, `rgba(222,150,66,${0.75 * tk})`); rg.addColorStop(1, `rgba(176,104,44,${0.85 * tk})`);
+      g.fillStyle = rg; g.fillRect(-d, -d, d * 2, d * 2);
+    }
+    g.restore();
+  }
+  if (b < 0.35 && !IMG.dough) {
     g.fillStyle = `rgba(255,255,255,${0.45 * (1 - b / 0.35)})`;
     P.flour.forEach(([a, q, s]) => { circ(g, Math.cos(a) * q * d, Math.sin(a) * q * d, s * U); g.fill(); });
   }
@@ -341,8 +370,8 @@ export function drawPeel(c, x, y, r, sy = 1) {
   c.restore();
 }
 /** v4: painted cream plate (plate.webp), centred at (x, y) with outer radius pr, vertical squash sy. */
-export function drawPlate(c, x, y, pr, sy = 1, shadow = true) {
-  const im = IMG.plate, k = (pr * 2) / Math.max(im.width, im.height);
+export function drawPlate(c, x, y, pr, sy = 1, shadow = true, key = "plate") {
+  const im = IMG[key] || IMG.plate, k = (pr * 2) / Math.max(im.width, im.height);
   c.save(); c.translate(x, y); c.scale(1, sy);
   if (shadow) { c.fillStyle = "rgba(90,40,20,.22)"; ell(c, pr * 0.03, pr * 0.07, pr * 1.02, pr * 1.0); c.fill(); }
   c.drawImage(im, (-im.width * k) / 2, (-im.height * k) / 2, im.width * k, im.height * k);
