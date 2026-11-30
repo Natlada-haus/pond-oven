@@ -1508,7 +1508,7 @@ function sliceScore() {
 // ── v5b pure scoring helpers (shared by the game and the balance check hook) ──
 function doughScoreF(dev, tol) { return clamp(1 - Math.max(0, dev - 0.03 * tol) / (0.27 * tol)); }
 function sauceScoreF(cov, spill, D) { return clamp(clamp(cov / D.sauceNeed) - Math.min(0.3, spill * D.spill)); }
-function bakeScoreF(b, Z, D) { return b < Z.lo ? clamp(1 - (Z.lo - b) / D.bakeUnder) : b <= Z.hi ? 1 : clamp(1 - (b - Z.hi) / D.bakeOver); }
+function bakeScoreF(b, Z, D) { if (b > BAKE.burnt) return 0; /* loop r3b: a real burn (dark zone) scores 0 for bake */ return b < Z.lo ? clamp(1 - (Z.lo - b) / D.bakeUnder) : b <= Z.hi ? 1 : clamp(1 - (b - Z.hi) / D.bakeOver); }
 function sliceScoreF(n, need, dev, avgOff, D) {
   const count = n === need ? 1 : n < need ? n / need * 0.85 : Math.max(0.6, 1 - (n - need) * 0.15);
   const even = clamp(1 - dev / TAU * D.sliceEven), centred = clamp(1 - avgOff * D.sliceCentre), [a, b, c, d] = D.sliceW;
