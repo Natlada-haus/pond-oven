@@ -697,3 +697,69 @@ body.rm .btn.pop, body.rm #de-stamp.drop, body.rm .kg-seal { animation: fadeIn .
 #king { z-index: 41; }
 .bn-seal.got b { font-size: 13px; }
 .bn-seal.got span { font-size: 10px; }
+
+/* ═══ v5c push 4 ═══ */
+/* (1) level customer card: name + recipe wrap to 2 lines inside the card, ≥10px inner padding, pills stay inside */
+#order { max-width: calc(100% - 160px); padding: 6px 10px 6px 6px; gap: 7px; box-sizing: border-box; }
+#order .o-txt { min-width: 0; flex: 1 1 auto; }
+.o-name { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; font-size: 12.5px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.o-name b { font-weight: 700; color: var(--deep-coral); }
+.o-name .o-rc { white-space: nowrap; display: inline-block; }
+.o-chips { max-width: 100%; }
+.chip.mem { max-width: 100%; white-space: normal; flex-wrap: wrap; line-height: 1.35; padding: 1px 6px 1px 3px; box-sizing: border-box; }
+.chip.mem em { font-size: 11px; }
+
+/* (2) shop list: tall scrolling list (panel top set in js), soft fade at the bottom edge + end padding */
+.shop-grid { min-height: 0; padding-bottom: 22px !important;
+  -webkit-mask-image: linear-gradient(#000 0, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 0, #000 calc(100% - 22px), transparent); }
+.loadout { gap: 4px; padding: 4px; }
+.slot { gap: 2px; padding: 3px 3px; align-items: center; }
+.slot img { width: 28px; height: 28px; }
+.slot > span:not(.slot-empty) { min-width: 0; flex: 1; }
+.slot b { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; font-size: 11px; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.slot .sl { font-size: 9.5px; white-space: nowrap; }
+
+/* (4) HDR-3 chalkboard headers: framed chalk strip (9-slice so any size keeps the frame), chalk-white text */
+:root { --chalk: #fbf6ea; --chalk-y: #f6dd8a; --chalk-glow: 0 0 2px rgba(255,255,255,.45), 0 0 6px rgba(255,250,230,.18), 0 1px 0 rgba(20,30,15,.35); }
+.set-ribbon, .r-ribbon, .xp-badge, .tut-rib, .cb-head.lab {
+  background: none !important; border-radius: 0; box-shadow: none;
+  border-style: solid; border-color: transparent;
+  border-image: url("../assets/img/ui/chalk-section.webp") 52 78 52 78 fill / 15px 22px 15px 22px / 0 stretch;
+  filter: drop-shadow(0 3px 2px rgba(60,25,10,.3));
+  color: var(--chalk) !important; text-shadow: var(--chalk-glow);
+}
+.set-ribbon small, .r-ribbon small, .tut-rib small, .cb-head.lab span { color: var(--chalk-y) !important; text-shadow: 0 0 2px rgba(255,236,170,.35); opacity: 1; }
+.set-ribbon { left: 26px; right: 26px; top: -30px; transform: rotate(-1deg); padding: 10px 18px 11px; font-size: 20px; line-height: 1.5; }
+.set-ribbon small { margin-top: -2px; font-size: 11px; line-height: 1.45; }
+.modal .set-ribbon small { font-size: 11px; }
+.r-ribbon { left: 14px; right: 96px; top: -34px; transform: rotate(-2deg); padding: 9px 18px 10px; }
+.r-ribbon span { color: var(--chalk); font-size: 22px; line-height: 1.5; }
+.xp-badge { transform: rotate(5deg); padding: 9px 18px 9px; font-size: 16px; line-height: 1.5; }
+.tut-rib { top: -22px; padding: 7px 16px 8px; transform: translateX(-50%) rotate(-1deg); }
+.cb-head.lab b { color: var(--chalk) !important; text-shadow: var(--chalk-glow); }
+.cb-head.lab { padding: 6px 18px 6px; box-sizing: border-box; }
+.cb-head.lab img { filter: drop-shadow(0 0 1px rgba(255,255,255,.5)); }
+/* settings scrolls: its header sits inside the panel (a negative top would be clipped by the scroller) */
+.set-panel.scroll { padding-top: 12px; }
+.set-panel.scroll .set-ribbon { position: relative; left: auto; right: auto; top: auto; margin: 0 4px 10px; }
+/* title logo = big framed chalkboard with crown + pizza doodle */
+.logo { left: 10px; right: 10px; top: calc(var(--st) + 70px); }
+.logo-panel { background: url("../assets/img/ui/chalk-title.webp") center/100% 100% no-repeat; border: 0; border-radius: 0; box-shadow: none;
+  aspect-ratio: 1000 / 454; padding: 13.5% 9% 0; box-sizing: border-box; filter: drop-shadow(0 4px 4px rgba(60,25,10,.28)); }
+.logo-panel .ribbon { position: static; height: auto; background: none; border: 0; box-shadow: none; transform: none; display: block; }
+.logo-panel .ribbon::before, .logo-panel .ribbon::after { display: none; }
+#t-title { color: var(--chalk); font-size: 38px; line-height: 1.12; letter-spacing: 1px; text-shadow: 0 0 1px #fff, 0 0 4px rgba(255,255,255,.35), 0 0 10px rgba(255,250,230,.15); }
+.t-th { color: var(--chalk-y); font-size: 20px; line-height: 1.55; padding-top: 0; text-shadow: 0 0 3px rgba(255,236,170,.4); }
+.t-sub { color: var(--chalk); opacity: .85; font-size: 11.5px; line-height: 1.3; }
+/* unlock card: its heading is written on the big chalk board */
+.ul-card h2 { background: url("../assets/img/ui/chalk-title.webp") center/100% 100% no-repeat; aspect-ratio: 1000 / 454; box-sizing: border-box;
+  margin: -6px -8px 6px; padding: 14% 9% 0; color: var(--chalk); text-shadow: var(--chalk-glow); font-size: 18px; line-height: 1.55;
+  filter: drop-shadow(0 3px 3px rgba(60,25,10,.25)); }
+.ul-card .ul-crown { display: none; }
+.slot .sl { white-space: nowrap !important; font-size: 9px; gap: 1px; }
+.loadout .slot-empty { width: 22px; height: 22px; flex: none; }
+.loadout .slot { padding: 3px 2px 3px 3px; }
+/* short phones (SE 375×667): a slightly smaller chalk board so Chef Pang's speech bubble fits under it */
+@media (max-height: 720px) { .logo { left: 30px; right: 30px; top: calc(var(--st) + 60px); } #t-title { font-size: 33px; } .t-th { font-size: 18px; } .t-sub { font-size: 10.5px; } }
+.loadout .slot:first-child { flex: 1.5 1 0; } .loadout .slot { flex: 1 1 0; }
+.loadout .slot:first-child { flex-grow: 1.5; }

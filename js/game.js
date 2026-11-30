@@ -585,7 +585,7 @@ function startCustomer() {
   G.score = null;
   G.lastSay = 0;
   drawFace(def);
-  $("#o-name").textContent = `${def.th} · ${RECIPES[order.recipe].th}`;
+  $("#o-name").innerHTML = `<b>${def.th}</b> · <span class="o-rc">${RECIPES[order.recipe].th}</span>`;
   orderChips();
 }
 
@@ -1919,8 +1919,14 @@ function shopAction(id, act) {
 SCENES.shop = {
   enter() {
     const L = G.L;
-    $(".shop-panel").style.top = Math.round(L.bgDio.toY(905)) + "px";
-    G.chef = makeDuck(CHEF, 195, L.bgDio.toY(1010), (L.bgDio.toY(1010) - L.bgDio.toY(560)) / DUCK_H);
+    // v5c push4: the list needs ≥3 cards even on short screens (iPhone Safari with toolbars ≈ 664px):
+    // the panel reserves ≥450px above the Back button and the chef shrinks/lifts so the hat stays in view above it.
+    const pBottom = G.H - G.sb - 66, top0 = L.bgDio.toY(905), pTop = Math.round(Math.max(G.st + 150, Math.min(top0, pBottom - 450)));
+    $(".shop-panel").style.top = pTop + "px";
+    const h0 = L.bgDio.toY(1010) - L.bgDio.toY(560);
+    let feet = L.bgDio.toY(1010), dh = h0;
+    if (pTop < top0) { dh = Math.min(h0, (pTop - 22 - (G.st + 66)) / 0.57); feet = pTop - 22 + dh * 0.5; }
+    G.chef = makeDuck(CHEF, 195, feet, dh / DUCK_H);
     G.cust = null;
     renderShop();
   },
@@ -2144,7 +2150,8 @@ function chefSay(i) {
   $("#chef-th").textContent = th; $("#chef-en").textContent = en;
   const el = $("#chef-say");
   show("#chef-say");
-  el.style.top = Math.round(Math.max(G.st + 196, ch.y - duckH(ch) * 0.98 - el.offsetHeight - 4)) + "px"; // above the hat, beside it
+  const lgo = $(".logo"), lgB = lgo && lgo.offsetHeight ? lgo.offsetTop + lgo.offsetHeight + 4 : G.st + 196; // push4: never over the chalk board
+  el.style.top = Math.round(Math.max(lgB, ch.y - duckH(ch) * 0.98 - el.offsetHeight - 4)) + "px"; // above the hat, beside it
   animIn(el);
   quackDuck(ch, true); ch.hop = 0.35;
 }
