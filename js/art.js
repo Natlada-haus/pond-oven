@@ -72,42 +72,36 @@ export function drawDuckSprite(c, img, o) {
   c.scale(1 + sq, 1 - sq);
   if (o.flip) c.scale(-1, 1);
   c.imageSmoothingQuality = "high";
-  c.drawImage(o.hat ? hatless(img) : img, -w / 2, -h, w, h);
-  if (o.hat) drawHatOn(c, o.hat, w, h);
+  // v5c push5: a shop hat is drawn BEHIND Chef Pang's head (like the built-in white hat), then the hat-free chef on top,
+  // so the head dome + tuft overlap the band, the hat sits on the crown and the brows always stay visible.
+  if (o.hat) { drawHatOn(c, o.hat, w, h); c.drawImage(IMG["chef-nohat"] || img, -w / 2, -h, w, h); }
+  else c.drawImage(img, -w / 2, -h, w, h);
   c.restore();
 }
-/** v5: shop chef hat layered over Chef Pang's own white hat (chef.webp is 474×720; its hat spans x 97–340,
- *  y 0–175, the head top/tuft sits at y≈130–185, brows at y≈190). The hat sprite's cuff sits at ~93% of its height.
- *  v5c push4: per-hat fit table — hats were ~1.6× the built-in hat and their cuff floated on the tuft; now each
- *  sprite is smaller and its cuff hugs the forehead (cuff bottom ≈ y 184, just above the brows). */
-export const HAT_FIT = { cx: 222, bottom: 200, w: 256, rot: -0.05 };
+/** v5c push5: shop hats were redrawn (Codex image_generation, mockups/hats-v2/) in the white hat's silhouette family:
+ *  tall 3-puff toque, narrow band. Placement in chef.webp space (474×720): band centre x = cx, the band's side bottom
+ *  edge at y = bottom (tucked ~10px behind the head outline; the head is drawn on top, so brows at y≈177 stay clear); w = hat width, matched to the white
+ *  hat's footprint (97–340 wide, area-matched). ay = band side-bottom as a fraction of the sprite height.
+ *  Each hat keeps its own aspect ratio (no squash). The white original's top sits at y≈1; these reach y≈-10…-30. */
+export const HAT_FIT = { cx: 230, bottom: 186, w: 248, ay: 0.98, rot: 0 };
 const HAT_FITS = {
-  "hats-0": { w: 252 },               // sage leaf
-  "hats-1": { w: 252 },               // pink polka
-  "hats-2": { w: 252, bottom: 198 },  // golden crown
-  "hats-3": { w: 258, bottom: 202 },  // kneading (knit cuff is taller)
-  "perk-bolt": { w: 244, bottom: 198 },
-  "perk-baker": { w: 246, bottom: 198 },
+  "hat-sage": { w: 252, ay: 0.9978 },
+  "hat-polka": { w: 244, ay: 0.9666 },
+  "hat-crown": { w: 242, ay: 0.9671 },
+  "hat-knead": { w: 252, ay: 0.9961 },
+  "hat-bolt": { w: 246, ay: 0.9694 },
+  "hat-baker": { w: 247, ay: 0.995 },
 };
 const fitFor = (hat) => {
   const src = (hat && (hat.currentSrc || hat.src)) || "";
   const k = Object.keys(HAT_FITS).find((n) => src.includes(n + "."));
   return k ? { ...HAT_FIT, ...HAT_FITS[k] } : HAT_FIT;
 };
-/** push4: Chef Pang without the built-in white hat (cached), so its puffs never peek out beside a narrower shop hat.
- *  Clears the sprite above the forehead (y < 168 of 720) and the hat's side flaps at y 168–192; the worn hat covers the tuft. */
-const HATLESS = new WeakMap();
-function hatless(img) {
-  let cv = HATLESS.get(img);
-  if (cv) return cv;
-  cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
-  const g = cv.getContext("2d"), kx = img.width / 474, ky = img.height / 720;
-  g.drawImage(img, 0, 0);
-  g.clearRect(0, 0, img.width, Math.round(168 * ky));
-  g.clearRect(0, Math.round(168 * ky), Math.round(150 * kx), Math.round(24 * ky));
-  g.clearRect(Math.round(318 * kx), Math.round(168 * ky), img.width, Math.round(24 * ky));
-  HATLESS.set(img, cv);
-  return cv;
+/** how far (stage px) the worn hat rises above the sprite's top edge, for headroom (shop frame, speech bubble) */
+export function hatRise(hat, h) {
+  if (!hat) return 0;
+  const f = fitFor(hat), ky = h / 720, hh = f.w * (h / 720) * hat.height / hat.width;
+  return Math.max(0, hh * f.ay - f.bottom * ky);
 }
 function drawHatOn(c, hat, w, h) {
   const kx = w / 474, ky = h / 720, f = fitFor(hat);
@@ -115,7 +109,7 @@ function drawHatOn(c, hat, w, h) {
   c.save();
   c.translate(-w / 2 + f.cx * kx, -h + f.bottom * ky);
   c.rotate(f.rot);
-  c.drawImage(hat, -hw / 2, -hh, hw, hh);
+  c.drawImage(hat, -hw / 2, -hh * f.ay, hw, hh);
   c.restore();
 }
 

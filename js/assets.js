@@ -6,7 +6,7 @@ import { makeCanvas, rng } from "./util.js";
 const BASE = "assets/img/";
 const LIST = {
   "bg-shop": "bg-shop.webp", "bg-shop-front": "bg-shop-front.webp", "bg-table": "bg-table.webp", "bg-oven": "bg-oven.webp",
-  chef: "chef.webp", peel: "peel.webp", plate: "plate.webp", dough: "dough.webp",
+  chef: "chef.webp", "chef-nohat": "chef-nohat.webp", peel: "peel.webp", plate: "plate.webp", dough: "dough.webp",
 };
 // customers: <id>-happy | -neutral | -meh
 Object.values(CUSTOMERS).forEach((c) => ["happy", "neutral", "meh"].forEach((m) => { LIST[`${c.sprite}-${m}`] = `cust-${c.sprite}-${m}.webp`; }));

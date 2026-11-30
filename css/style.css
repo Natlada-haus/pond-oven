@@ -763,3 +763,10 @@ body.rm .btn.pop, body.rm #de-stamp.drop, body.rm .kg-seal { animation: fadeIn .
 @media (max-height: 720px) { .logo { left: 30px; right: 30px; top: calc(var(--st) + 60px); } #t-title { font-size: 33px; } .t-th { font-size: 18px; } .t-sub { font-size: 10.5px; } }
 .loadout .slot:first-child { flex: 1.5 1 0; } .loadout .slot { flex: 1 1 0; }
 .loadout .slot:first-child { flex-grow: 1.5; }
+
+/* v5c push5: shop header never clips — title stays on one line (auto-shrinks in JS if a device font runs wide),
+   the subtitle may drop to a clean 2nd line; a little more width than other chalk headers */
+.shop-panel .set-ribbon.shop-rib { left: 14px; right: 14px; padding-left: 16px; padding-right: 16px; }
+.shop-rib .rib-t { display: block; white-space: nowrap; overflow: visible; }
+.shop-rib small { white-space: normal; text-wrap: balance; }
+.shop-rib .nw { white-space: nowrap; }

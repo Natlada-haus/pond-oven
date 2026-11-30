@@ -223,15 +223,15 @@ export function dayOrders(n, festival = null) {
 
 // ── Shop "เครื่องมือเชฟ" (v5c): coins only. perk = id in js/perks.js (real, small effects, 3 tiers);
 // items without a perk are cosmetics (the v5 decorations). Starter hat / plate have NO perk.
-// hat: drawn over Chef Pang's own hat. plate: used on serve + result + share card. decor: shown in the shop scene.
+// hat: drawn behind Chef Pang's head, replacing the white hat (push5). plate: used on serve + result + share card. decor: shown in the shop scene.
 export const SHOP = [
   { id: "hat-classic", kind: "hat", th: "หมวกเชฟขาว", en: "Classic hat", price: 0, img: null },
-  { id: "hat-sage", kind: "hat", th: "หมวกปราชญ์ใบเสจ", en: "Sage leaf hat", perk: true, img: "hats-0" },
-  { id: "hat-bolt", kind: "hat", th: "หมวกสายฟ้า", en: "Lightning hat", perk: true, img: "shop/perk-bolt" },
-  { id: "hat-knead", kind: "hat", th: "หมวกนวดแป้ง", en: "Kneading hat", perk: true, img: "hats-3" },
-  { id: "hat-baker", kind: "hat", th: "หมวกนักอบ", en: "Baker's hat", perk: true, img: "shop/perk-baker" },
-  { id: "hat-crown", kind: "hat", th: "หมวกมงกุฎทอง", en: "Golden crown hat", perk: true, img: "hats-2" },
-  { id: "hat-polka", kind: "hat", th: "หมวกลายจุดชมพู", en: "Pink polka hat", price: 160, img: "hats-1" },
+  { id: "hat-sage", kind: "hat", th: "หมวกปราชญ์ใบเสจ", en: "Sage leaf hat", perk: true, img: "hats/hat-sage" },
+  { id: "hat-bolt", kind: "hat", th: "หมวกสายฟ้า", en: "Lightning hat", perk: true, img: "hats/hat-bolt" },
+  { id: "hat-knead", kind: "hat", th: "หมวกนวดแป้ง", en: "Kneading hat", perk: true, img: "hats/hat-knead" },
+  { id: "hat-baker", kind: "hat", th: "หมวกนักอบ", en: "Baker's hat", perk: true, img: "hats/hat-baker" },
+  { id: "hat-crown", kind: "hat", th: "หมวกมงกุฎทอง", en: "Golden crown hat", perk: true, img: "hats/hat-crown" },
+  { id: "hat-polka", kind: "hat", th: "หมวกลายจุดชมพู", en: "Pink polka hat", price: 160, img: "hats/hat-polka" },
   { id: "plate-classic", kind: "plate", th: "จานเรียบ", en: "Plain plate", price: 0, img: "plate" },
   { id: "plate-cream", kind: "plate", th: "จานดอกไม้ครีม", en: "Cream flower plate", perk: true, img: "plates-2" },
   { id: "plate-daisy", kind: "plate", th: "จานเดซี่เขียว", en: "Green daisy plate", perk: true, img: "plates-0" },

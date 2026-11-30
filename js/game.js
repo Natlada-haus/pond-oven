@@ -7,7 +7,7 @@ import { fx, fxInit, fxUpdate, fxDraw, fxCount, fxReduced, fxQuality, fxClear, F
 import { prepareTiers, composite } from "./cookbook.js";
 import { getStorePrice, restorePurchases, parentalGate, TIPS } from "./store.js";
 import { clamp, lerp, TAU, easeOutBack, easeInOutCubic, rng, spring, makeCanvas, rgba } from "./util.js";
-import { renderPizza, drawFire, drawGlow, drawPeel, drawPlate, drawHeart, drawSparkle, drawRays, drawDuckSprite, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
+import { renderPizza, drawFire, drawGlow, drawPeel, drawPlate, drawHeart, drawSparkle, drawRays, drawDuckSprite, hatRise, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
 import { IMG, BOWL, preload, imgURL } from "./assets.js";
 import { Audio } from "./audio.js";
 
@@ -1916,6 +1916,13 @@ function shopAction(id, act) {
   if (it.kind === "hat" && G.chef) { G.chef.hop = 0.45; quackDuck(G.chef, true); }
   persist(); setCoins(true); G.bgs = {}; renderShop();
 }
+// v5c push5: keep "ร้านเครื่องมือเชฟ" on one line on any phone/font — shrink 1px at a time (20 → ≥14px) until it fits
+function fitShopTitle() {
+  const t = $(".shop-rib .rib-t"); if (!t) return;
+  let fs = 20; t.style.fontSize = "";
+  while (fs > 14 && t.scrollWidth > t.clientWidth + 0.5) t.style.fontSize = --fs + "px";
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (G.scene === "shop") fitShopTitle(); });
 SCENES.shop = {
   enter() {
     const L = G.L;
@@ -1925,10 +1932,13 @@ SCENES.shop = {
     $(".shop-panel").style.top = pTop + "px";
     const h0 = L.bgDio.toY(1010) - L.bgDio.toY(560);
     let feet = L.bgDio.toY(1010), dh = h0;
-    if (pTop < top0) { dh = Math.min(h0, (pTop - 22 - (G.st + 66)) / 0.57); feet = pTop - 22 + dh * 0.5; }
+    // push5: headroom includes the worn hat's rise above the sprite (the redrawn hats are taller than the white one)
+    const rise = hatRise(hatImg(), 1);
+    if (pTop < top0) { dh = Math.min(h0, (pTop - 22 - (G.st + 66)) / (0.53 + rise)); feet = pTop - 22 + dh * 0.5; }
     G.chef = makeDuck(CHEF, 195, feet, dh / DUCK_H);
     G.cust = null;
     renderShop();
+    fitShopTitle(); requestAnimationFrame(fitShopTitle);
   },
   update(dt) { updateDuck(G.chef, dt); if (G.sceneT > 0.6 && Math.random() < dt * 0.25) quackDuckSilent(G.chef); },
   draw(c) {
@@ -2151,7 +2161,7 @@ function chefSay(i) {
   const el = $("#chef-say");
   show("#chef-say");
   const lgo = $(".logo"), lgB = lgo && lgo.offsetHeight ? lgo.offsetTop + lgo.offsetHeight + 4 : G.st + 196; // push4: never over the chalk board
-  el.style.top = Math.round(Math.max(lgB, ch.y - duckH(ch) * 0.98 - el.offsetHeight - 4)) + "px"; // above the hat, beside it
+  el.style.top = Math.round(Math.max(lgB, ch.y - duckH(ch) * 0.98 - hatRise(hatImg(), duckH(ch)) - el.offsetHeight - 4)) + "px"; // above the hat, beside it
   animIn(el);
   quackDuck(ch, true); ch.hop = 0.35;
 }
@@ -2511,6 +2521,12 @@ function exposeHook() {
       };
     },
     toClient,
+    // v5c push5 QA: Chef Pang's sprite box (client px, without bob/hop) + the worn hat's rise above it
+    chefBox() {
+      const ch = G.chef; if (!ch) return null;
+      const h = duckH(ch), w = (IMG.chef.width / IMG.chef.height) * h, a = toClient(ch.x - w / 2, ch.y - h), b = toClient(ch.x + w / 2, ch.y);
+      return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y, rise: hatRise(hatImg(), h) * G.s, barBottom: toClient(0, G.st + 66).y, hat: save.hat };
+    },
     geom() {
       const L = G.L;
       return {
