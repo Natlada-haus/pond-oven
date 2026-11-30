@@ -266,29 +266,31 @@ export class Audio {
     s.stop(t + 0.8); this._fire = null;
   }
 
-  // Quiet music-box loop (look-ahead scheduler)
-  startMusic() {
-    if (!this.ctx || this._musicTimer) return;
-    const chords = [
-      [261.6, 329.6, 392.0, 493.9], [220.0, 261.6, 329.6, 392.0],
-      [174.6, 220.0, 261.6, 329.6], [196.0, 246.9, 293.7, 349.2],
-    ];
-    const pattern = [0, 2, 1, 3, 2, 1, 3, 2];
-    const step = 60 / 92 / 2;
-    let next = this.ctx.currentTime + 0.1, i = 0;
-    const tick = () => {
-      if (!this.ctx) return;
-      while (next < this.ctx.currentTime + 0.4) {
-        const ch = chords[Math.floor(i / 8) % 4];
-        const f = ch[pattern[i % 8]] * 2;
-        const delay = next - this.ctx.currentTime;
-        this._tone({ type: "triangle", f0: f, dur: 0.9, vol: 0.045, delay: Math.max(0, delay), bus: this.mus, attack: 0.01 });
-        if (i % 8 === 0) this._tone({ type: "sine", f0: ch[0] / 2, dur: 2.4, vol: 0.05, delay: Math.max(0, delay), bus: this.mus, attack: 0.05 });
-        next += step; i++;
-      }
-    };
-    this._musicTimer = setInterval(tick, 120);
-    tick();
+  // BGM (temporary pick: bgm-C "royal oven stroll", original synth, Nadda 30 Nov 19:30) — looped AudioBuffer
+  async _loadMusic() {
+    if (this._musicBuf || this._musicLoading) return this._musicLoading;
+    const tryLoad = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); const ab = await r.arrayBuffer(); return await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); };
+    this._musicLoading = (async () => {
+      try { this._musicBuf = await tryLoad("assets/music/bgm-C.ogg"); }
+      catch (e) { try { this._musicBuf = await tryLoad("assets/music/bgm-C.mp3"); } catch (e2) { this._musicBuf = null; } }
+      this._musicLoading = null; return this._musicBuf;
+    })();
+    return this._musicLoading;
   }
-  stopMusic() { clearInterval(this._musicTimer); this._musicTimer = null; }
+  async startMusic() {
+    if (!this.ctx || this._musicSrc || this._musicStarting) return;
+    this._musicStarting = true;
+    const buf = await this._loadMusic();
+    this._musicStarting = false;
+    if (!buf || !this.musicOn || this._musicSrc) return;
+    const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const g = this.ctx.createGain(); g.gain.value = 0.0001; src.connect(g); g.connect(this.mus);
+    g.gain.setTargetAtTime(0.55, this.ctx.currentTime, 0.6);
+    src.start(); this._musicSrc = src; this._musicGain = g;
+  }
+  stopMusic() {
+    const src = this._musicSrc, g = this._musicGain; this._musicSrc = null; this._musicGain = null;
+    if (!src || !this.ctx) return;
+    g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.25); try { src.stop(this.ctx.currentTime + 1.2); } catch (e) {}
+  }
 }

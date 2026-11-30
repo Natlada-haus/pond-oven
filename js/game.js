@@ -2471,6 +2471,7 @@ function lockGestures() {
 function exposeHook() {
   const toClient = (x, y) => ({ x: G.ox + x * G.s, y: G.oy + y * G.s });
   window.__game = {
+    get audio() { return audio; },
     get scene() { return G.scene; },
     get busy() { return !!G.trans; },
     // Fix v3 QA: order-scene geometry in client px (bubble incl. tail, customer head/feet, chef box)
