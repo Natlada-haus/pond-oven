@@ -830,4 +830,4 @@ input[type=range]#set-vol { height: 48px; }
 .ul-worlds { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 5px; margin: 2px 0 4px; }
 .ul-w { margin: 0; min-width: 0; }
 .ul-w img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: center 42%; border-radius: 10px; border: 2px solid var(--line-s); display: block; background: #F3E6D0; }
-.ul-w figcaption { font-size: 9.5px; font-weight: 700; line-height: 1.25; margin-top: 2px; color: var(--cocoa); word-break: keep-all; }
+.ul-w figcaption { font-size: 8.5px; font-weight: 700; line-height: 1.2; margin-top: 2px; color: var(--cocoa); white-space: nowrap; }
