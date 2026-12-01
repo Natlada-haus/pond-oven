@@ -903,3 +903,11 @@ input[type=range]#set-vol { height: 48px; }
 /* fix1201 review: settings never cut off on iPhone (dynamic viewport + safe areas), credits block */
 .set-panel.scroll { max-height: calc((100dvh - max(env(safe-area-inset-top), 47px) - max(env(safe-area-inset-bottom), 34px) - 16px) / var(--s)); }
 .about.credits p { font-size: 11px; color: #6b4a38; }
+/* fix1201 review: lighter, calmer type (KabKab Regular) on speech + secondary text; EN line >= 12px in the title bubble */
+#chef-say span, #say span { font-weight: 400; }
+#chef-say small, #say small { font-size: 12px; }
+#chef-say b { font-weight: 400; }
+small { font-weight: 400; }
+/* hint is a small paper tag by the duck, not a button */
+.t-hint { border: 1.5px dashed var(--line-s); box-shadow: none; background: rgba(255,243,220,.85); font-size: 12px; padding: 1px 8px 2px; border-radius: 8px; }
+.t-hint small { font-size: 11px; }
