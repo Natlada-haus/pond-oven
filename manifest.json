@@ -1,0 +1,16 @@
+{
+  "name": "Pond Oven — ร้านพิซซ่าริมบึงของเชฟเป็ด",
+  "short_name": "Pond Oven",
+  "description": "เกมทำพิซซ่าน่ารัก ๆ กับเชฟเป็ด · A cozy duck pizza-making game.",
+  "lang": "th",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF3DC",
+  "theme_color": "#D18B72",
+  "icons": [
+    { "src": "assets/meta/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/meta/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
