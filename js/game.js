@@ -2681,6 +2681,8 @@ function renderShareCard() {
   // logo text
   g.textAlign = "center"; g.fillStyle = "#6B3E2A"; g.font = `700 54px ${F}`; g.fillText("Pond Oven", W / 2 + 270, H - 110);
   g.globalAlpha = 0.8; g.font = `400 28px ${F}`; g.fillText(TAGLINE_TH, W / 2 + 270, H - 68); g.globalAlpha = 1;
+  // review (SMD): small watermark so a shared card leads back to the game (no reward for sharing)
+  g.textAlign = "center"; g.globalAlpha = 0.55; g.fillStyle = "#6B3E2A"; g.font = `400 22px ${F}`; g.fillText("natlada-haus.github.io/pond-oven", W / 2 + 270, H - 38); g.globalAlpha = 1;
   return c;
 }
 let _grainPat = null;
@@ -2689,6 +2691,9 @@ function grain(g) {
   return g.createPattern(_grainPat, "repeat");
 }
 function drawStar(g, x, y, r, on) {
+  // review: share card uses the hand-drawn fx/star sprite too (no vector stars); empty slot = faded copy
+  const im = IMG["fx/star"];
+  if (im) { const k = (r * 2.3) / Math.max(im.width, im.height); g.save(); g.globalAlpha = on ? 1 : 0.28; g.drawImage(im, x - im.width * k / 2, y - im.height * k / 2, im.width * k, im.height * k); g.restore(); return; }
   g.save(); g.translate(x, y); g.beginPath();
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.48 : r; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
   g.closePath(); g.fillStyle = on ? "#F2C45A" : "#E9D9BF"; g.fill(); g.strokeStyle = "#6B3E2A"; g.lineWidth = 6; g.lineJoin = "round"; g.stroke(); g.restore();
