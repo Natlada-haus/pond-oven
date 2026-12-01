@@ -41,8 +41,8 @@ function knobs(i) {
 
 const RAW = [
   // ── page 1 · มะเขือเทศโหระพา (Margherita) ──
-  { th: "แป้งกับซอส", en: "Dough & sauce", introduces: "dough_sauce", from: 1,
-    story: ["วันแรกของครัวหลวง! ลองแผ่แป้ง ทาซอส แล้ววางมะเขือเทศไม่กี่ชิ้นนะ", "Our first day! Stretch, sauce, add a little tomato."],
+  { th: "พิซซ่าถาดแรก", en: "First pizza", introduces: "dough_sauce", from: 1,
+    story: ["วันแรกของครัวหลวง! แผ่แป้ง ทาซอส โรยชีส แล้ววางมะเขือเทศไม่กี่ชิ้นนะ", "Our first day! Stretch, sauce, cheese, a little tomato."],
     cust: ["na", "sali"], tops: T5, reqs: [], trays: 3, fixed: [["na", "sauce"], ["sali", "sauce"]] },
   { th: "มะเขือเทศสด", en: "Fresh tomatoes", introduces: "tomato",
     story: ["มะเขือเทศจากสวนสุกพอดี วางให้ครบตามการ์ดนะ", "Garden tomatoes are ripe. Match the card!"],
@@ -52,7 +52,7 @@ const RAW = [
     cust: ["sali", "na"], tops: T5, reqs: [], trays: 4, fixed: [["sali", "cheesy"], ["na", "cheesy"], ["sali", "tomato"]] }, // loop r2: Sali opens L3 (Na/Sali alternate tray by tray across L1–3; they are the only ducks before L6)
   { th: "โหระพาหอม", en: "Sweet basil", introduces: "basil",
     story: ["ใบโหระพาหอมฟุ้งทั้งครัว ใส่คู่กับมะเขือเทศอร่อยมาก", "Fragrant basil, perfect with tomato."],
-    cust: ["sali", "na"], tops: T5, reqs: [], trays: 5, fixed: [["sali", "basil"], ["na", "basil"], ["sali", "tomato"]] },
+    cust: ["sali", "na"], tops: T5, reqs: [], trays: 5, fixed: [["sali", "basil"], ["na", "basil"], ["sali", "tomato", [{ type: "slices", n: 6 }]]] }, // review: one early quirky request (Sali wants 6 slices to share); stars/bake unchanged
   { th: "มาร์เกอริต้าเต็มสูตร", en: "Full Margherita", introduces: "recipe", unlocks: "margherita",
     story: ["ได้เวลาทำสูตรเต็มครั้งแรก! ผ่านด่านนี้แล้วสูตรจะถูกบันทึกในตำรา", "Your first full recipe! Clear it to write it in the cookbook."],
     cust: ["sali", "na"], tops: T5, reqs: [], trays: 5, fixed: [["sali", "margherita"], ["na", "margherita"], ["sali", "margherita"]] },

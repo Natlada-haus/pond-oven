@@ -1,5 +1,5 @@
 import { GAME_TITLE, TAGLINE_TH, TAGLINE_EN, VERSION, STORAGE_KEY, PAL, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
-import { TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder } from "./content.js";
+import { TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine } from "./content.js";
 import { BOOK, PAGES, ZONES, ZONE_RECT, SHELF } from "./levels/book01.js";
 import { PERKS, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
 import { questState, questEvent, questText, progressOf, allDone, REWARD, dateStr } from "./quests.js";
@@ -19,7 +19,7 @@ const audio = new Audio();
 
 // ── save ───────────────────────────────────────────────────
 // v5 adds: days {n: bestStars}, best {n: bestTotal}, owned {itemId}, hat / plate (equipped), decorOff {itemId}
-const DEFAULT_SAVE = { coins: 0, xp: 0, done: {}, served: 0, vol: 0.45, muted: false, music: true, haptics: true,
+const DEFAULT_SAVE = { coins: 0, xp: 0, done: {}, served: 0, met: {}, vol: 0.45, muted: false, music: true, haptics: true,
   days: {}, best: {}, owned: {}, hat: "hat-classic", plate: "plate-classic", decorOff: {},
   // v5b: first-play tutorial {seen, off}, corner = active festival id
   tut: { seen: {}, off: false }, corner: null, chefHi: false,
@@ -500,7 +500,7 @@ function say(kind, force = false) {
   const now = G.t;
   if (!force && G.lastSay && now - G.lastSay < 1.4) return; // don't chatter on every tap
   G.lastSay = now;
-  const [th, en] = pick(def[kind] || def.good);
+  const [th, en] = kind === "hello" && G.order ? orderLine(def, G.order) : pick(def[kind] || def.good);
   $("#say-th").textContent = th; $("#say-en").textContent = en;
   const el = $("#say"); el.classList.remove("hide"); animIn(el); requestAnimationFrame(toastAvoidSay);
   clearTimeout(sayTimer); sayTimer = setTimeout(() => el.classList.add("hide"), 2300);
@@ -669,11 +669,13 @@ function startCustomer() {
 // and on short phones the bubble scales down (CSS `scale`, origin bottom-centre) before the customer shrinks.
 const CUST_X = 212, SERVE_CUST_X = 128, SERVE_PLATE_X = 282;
 const BUB_TAIL = 18, BUB_GAP = 8;
+// review fix: the order line matches the order (recipe / toppings / requests); returning ducks get "back again" lines
+const orderLine = (def, order) => helloLine(def, order, (save.met[order.cust] || 0) > 0, G.day.n + G.day.i);
 function fillBubble(def, order) {
   const rec = RECIPES[order.recipe];
   $("#b-name").textContent = def.th; $("#b-role").textContent = `${def.roleTh} · ${def.en}`;
   $("#b-day").textContent = `ถาด ${G.day.i + 1}/${G.day.orders.length}`;
-  const [th, en] = def.hello[(G.day.n + G.day.i) % def.hello.length];
+  const [th, en] = orderLine(def, order);
   $("#b-line").textContent = th; $("#b-line-en").textContent = en;
   $("#rc-th").textContent = "พิซซ่า" + rec.th; $("#rc-en").textContent = rec.en;
   const items = Object.entries(order.need).map(([t, n]) => `<div class="rc-item"><img src="${G.toppingIcons[t]}" alt=""><b>×${n}</b><span>${TOPPINGS[t].th}</span></div>`);
@@ -1347,7 +1349,7 @@ SCENES.oven = {
     const L = G.L, crisp = hasReq("crisp");
     if (s === 1) {
       ov.zone = "perfect"; audio.ding(); buzz([15, 40, 15, 40, 30]); setTimeout(() => { fx("sparkle", L.px, L.peelY - 20, { n: 6, sp: 170, size: 1.2 }); fx("twinkle", L.px, L.peelY - 20, { n: 4, sp: 120, size: 1.1 }); }, 300);
-      if (crisp && !P.crispOk) toast("สุกดี แต่ยังไม่กรอบพิเศษ", "Good, but not extra crispy", "warn"); else toast(crisp ? "กรอบกำลังดี!" : "สุกกำลังดี!", crisp ? "Perfectly crispy!" : "PERFECT bake!");
+      if (crisp && !P.crispOk) toast("สุกดี แต่ยังไม่กรอบพิเศษ", "Good, but not extra crispy", "warn"); else toast(crisp ? "กรอบกำลังดี!" : "สุกกำลังดี!", crisp ? "Perfectly crispy!" : "Perfect bake!");
     }
     else if (b < Z.lo) { ov.zone = "under"; toast("ยังไม่ค่อยสุกนะ", "A little underbaked", "warn"); audio.error(); }
     else if (b <= BAKE.burnt) { ov.zone = "over"; toast("เกรียมไปนิด…", "A bit overdone", "warn"); audio.error(); }
@@ -1663,7 +1665,7 @@ SCENES.serve = {
     const isNew = !save.done[recId];
     G.score = { parts: sub, total, stars, coins, pay, paidBefore: before, isNew, tier, happy: tier === "happy", burnt, scorched, complete, reqs, pen, peekPen, perkPts, tip, fast, time: Math.round(G.cookT || 0), limit: Math.round(limit), off: P.offRecipe || {}, memory: M };
     G.day.results.push({ cust: G.order.cust, recipe: recId, total, stars, coins, pay, tier, parts: sub }); // loop r3: parts → day-end practice line
-    save.done[recId] = true; save.coins += pay; save.served++;
+    save.done[recId] = true; save.coins += pay; save.served++; save.met[G.order.cust] = (save.met[G.order.cust] || 0) + 1;
     // daily decrees (retry-safe: each order key counts once, best attempt)
     const Q = quests(), newest = questCtx().recipes.slice(-1)[0];
     G.questDone = questEvent(Q, "order", { key, stars, total, cust: G.order.cust, recipe: recId, counts: toppingCounts(), reqs: reqs.map((q) => ({ type: q.r.type, n: q.r.n, ok: q.ok })),
@@ -1736,7 +1738,10 @@ SCENES.result = {
     show("#result");
     $("#r-rib").textContent = s.isNew ? "สูตรใหม่!" : "เสิร์ฟแล้ว!";
     $("#r-rib-en").textContent = s.isNew ? "New recipe!" : "Served!";
-    const [lth, len] = pick(def[s.tier]);
+    // review fix: the line matches the score — "top" praise only at ≥ 92, a burnt pizza gets its own lines, no repeat in a row
+    const lk = s.burnt || s.scorched ? "burnt" : s.tier === "happy" ? (s.total >= 92 ? "top" : "happy") : s.tier;
+    const pool = def[lk] || def[s.tier], prevLine = (G.lastLine ||= {})[def.th];
+    const [lth, len] = pick(pool.length > 1 ? pool.filter((l) => l[0] !== prevLine) : pool); G.lastLine[def.th] = lth;
     $("#r-line").innerHTML = `<b>${def.th}:</b> “${lth}”<small>${len}</small>`;
     $("#r-name").innerHTML = `พิซซ่า${rec.th}<small>${rec.en}</small>`;
     $("#r-xp").textContent = `ถาด ${G.day.i + 1}/${G.day.orders.length}`;
