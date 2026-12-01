@@ -923,3 +923,30 @@ small { font-weight: 400; }
 .i-th, .tut-th, .in-goal, .in-new span, .de-row span:first-of-type, .dc-goal, .ld-th, .chip.req em, .b-day,
 .soon, .th-tier, .th-note, .mem-q span, #mem-peek span, .de-new, .eff .nx, .corner-head, .o-name { font-weight: 400; }
 .o-name b { font-weight: 700; }
+
+/* ── fix1201 shop: coin shop sections, "more below" cue, support page ── */
+.lo-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; }
+.lo-row .lo-tag { align-self: auto; }
+.sup-btn { pointer-events: auto; cursor: pointer; margin: 0 4px 3px 0; border: 2px solid var(--line); border-radius: 12px; background: var(--grain), #FFF3DC; font-family: var(--th); font-weight: 400; font-size: 13px; line-height: 1.3; color: var(--cocoa); padding: 1px 10px 2px; display: inline-flex; align-items: baseline; gap: 5px; box-shadow: 0 2px 0 rgba(107,62,42,.35); white-space: nowrap; }
+.sup-btn small { font-family: var(--en); font-size: 11px; opacity: .8; }
+.shop-sub { font-size: 11px; line-height: 1.4; color: #8a6a58; text-align: center; padding: 0 6px; }
+.shop-note { font-size: 11px; }
+.shop-more { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); pointer-events: none; background: rgba(255,251,241,.94); border: 1.5px solid var(--line-s); border-radius: 10px; padding: 0 10px; font-size: 11.5px; line-height: 1.6; color: var(--cocoa); white-space: nowrap; box-shadow: 0 1px 0 rgba(107,62,42,.25); }
+.shop-more small { font-family: var(--en); font-size: 11px; opacity: .75; margin-left: 4px; }
+.shop-grid:not(.more) { -webkit-mask-image: none; mask-image: none; }
+.shop-grid.more { -webkit-mask-image: linear-gradient(#000 0, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(#000 0, #000 calc(100% - 44px), transparent); }
+.prow > img { width: 46px; height: 40px; }
+.loadout { margin-bottom: 4px; }
+.sup-panel { padding-bottom: 16px; }
+.sup-lead { font-size: 12px; line-height: 1.5; color: #8a6a58; text-align: center; margin: 0 4px 10px; }
+.sup-lead small { display: block; font-family: var(--en); font-size: 11px; }
+.sup-panel .shop-sec { margin-bottom: 6px; }
+.sup-panel .book-btn { margin-bottom: 12px; }
+.sup-panel .book-btn > span { flex: 1; min-width: 0; }
+.sup-panel .book-btn small { font-size: 11px; }
+.sup-panel .book-btn em { font-style: normal; font-family: var(--en); font-weight: 700; font-size: 14px; flex: none; }
+.tj-h small { font-size: 11px; }
+.lo-row { margin-top: 12px; }
+.tab small { font-size: 11px !important; }
+.slot .sl { font-size: 11px !important; }
+.slot img { width: 24px !important; height: 24px !important; } .slot { padding: 3px 2px !important; }

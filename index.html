@@ -169,15 +169,16 @@
   <div id="shop" class="hide">
     <div class="shop-panel panel">
       <div class="set-ribbon shop-rib"><span class="rib-t">ร้านเครื่องมือเชฟ</span><small>Chef's tools · <span class="nw">ใช้เหรียญจากการเล่นเท่านั้น</span></small></div>
-      <div class="lo-tag">ใส่อยู่ · Equipped</div>
+      <div class="lo-row"><div class="lo-tag">ใส่อยู่ · Equipped</div><button id="btn-support" class="sup-btn">สนับสนุนเชฟปัง<small>Support</small></button></div>
       <div class="loadout" id="loadout"></div>
       <div class="shop-tabs" id="shop-tabs">
-        <button class="tab on" data-k="hat">หมวก<small>Hats · ทักษะ</small></button>
-        <button class="tab" data-k="plate">จาน<small>Plates · ลูกค้า</small></button>
-        <button class="tab" data-k="decor">ของแต่งร้าน<small>Decor · เวลา</small></button>
+        <button class="tab on" data-k="hat">หมวก<small>Hats</small></button>
+        <button class="tab" data-k="plate">จาน<small>Plates</small></button>
+        <button class="tab" data-k="decor">ของแต่งร้าน<small>Decor</small></button>
         <button class="tab" data-k="corner">มุมพิเศษ<small>Corners</small></button>
       </div>
       <div class="shop-grid scroll" id="shop-grid"></div>
+      <div id="shop-more" class="shop-more hide">เลื่อนดูเพิ่ม<small>Scroll for more</small></div>
     </div>
     <button id="btn-shop-back" class="btn plank shop-back">กลับ<small>Back</small></button>
   </div>
@@ -253,6 +254,17 @@
   <div class="th-note">เร็ว ๆ นี้ · ยังไม่เปิดรับเงิน (เดโม)</div>
   <button id="btn-th-ok" class="btn mint">ตกลง<small>OK</small></button>
 </div></div>
+<!-- fix1201 shop: real-money items (books 2–5 + tip jar) live here, not in the coin shop -->
+<div id="support" class="modal hide">
+  <div class="set-panel scroll sup-panel">
+    <button id="sup-x" class="set-x" aria-label="ปิด · Close"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M6 6l12 12M18 6 6 18" stroke="#6B3E2A" stroke-width="3" stroke-linecap="round"/></svg></button>
+    <div class="set-ribbon">สนับสนุนเชฟปัง<small>Support Chef Pang</small></div>
+    <p class="sup-lead">ร้านเครื่องมือใช้เหรียญจากการเล่นเท่านั้น · หน้านี้สำหรับผู้ปกครองที่อยากสนับสนุนทีมทำเกม<small>The tools shop uses play coins only. This page is for grown-ups.</small></p>
+    <div class="shop-sec"><b>ตำราเล่ม 2–5</b><small>Cookbooks 2–5 · Chef Edition</small></div>
+    <button class="book-btn" id="btn-sup-books"><img src="assets/img/ui/seal-gold.webp" alt=""><span><b>ตำราเล่ม 2–5</b><small>บึงบัว · ทุ่งข้าวสาลี · ป่าเห็ด · ปราสาทราชาเป็ด</small></span><em id="sup-book-price"></em></button>
+    <div id="sup-tips"></div>
+  </div>
+</div>
 <div id="demo" class="modal hide"><div class="dm-card"><b id="demo-th"></b><small id="demo-en"></small><button id="btn-dm-ok" class="btn mint">ตกลง<small>OK</small></button></div></div>
 <!-- v5c: King duck praise + unlock card (P0-1) -->
 <div id="king" class="modal hide"><div class="kg-card">

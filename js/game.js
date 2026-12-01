@@ -2103,6 +2103,7 @@ function renderShop() {
   if (shopTab === "corner") {
     $("#shop-grid").innerHTML = `<div class="corner-head">ดาวทั้งหมด ${totalStars()} ดวง (รวมดาวโบนัสจากราชโองการ) · เก็บดาวเพื่อเปิดมุมใหม่<small>Total stars unlock free corners & festivals</small></div>` + cornerCards();
     $("#shop-grid").querySelectorAll(".buy.corner").forEach((b) => b.addEventListener("click", () => cornerAction(b.dataset.c)));
+    $("#shop-grid").scrollTop = 0; moreCue();
     return;
   }
   const items = SHOP.filter((it) => it.kind === shopTab && (!it.img || IMG[it.img]));
@@ -2124,14 +2125,26 @@ function renderShop() {
     return `<div class="prow${on ? " on" : ""}">${img}<div class="pt"><b>${it.th} ${pips}</b><span class="eff">${eff}</span></div>${btn}</div>`;
   };
   const hd = SHOP_HEAD[shopTab];
-  // loop r1: item list first (gets the height and scrolls); tip jar + books 2–5 live in a separate section at the END
-  $("#shop-grid").innerHTML = (hd ? `<div class="shop-sec"><b>${hd[0]}</b><small>${hd[1]}</small></div>` : "") + items.map(row).join("") +
-    `<div class="shop-note">ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ</div>` +
-    `<div class="shop-sec end"><b>ตำราและกระปุกทิป</b><small>Books & tip jar</small></div>` +
-    `<button class="book-btn" id="btn-shop-books"><img src="${UI("seal-gold")}" alt=""><span><b>ตำราเล่ม 2–5</b><small>บึงบัว · ทุ่งข้าวสาลี · ป่าเห็ด · ปราสาทราชาเป็ด</small></span></button>` + tipJarHTML();
+  // fix1201 shop: coin shop = play coins only; two sections — looks only (no perk) first, then chef's tools (perks)
+  const looks = items.filter((it) => !PERKS[it.id]), tools = items.filter((it) => PERKS[it.id]);
+  const sec = (th, en) => `<div class="shop-sec"><b>${th}</b><small>${en}</small></div>`;
+  $("#shop-grid").innerHTML = (hd ? `<div class="shop-sub">${hd[1]}</div>` : "") +
+    (looks.length ? sec("ของแต่ง · สวยอย่างเดียว", "Looks only · no power") + looks.map(row).join("") : "") +
+    (tools.length ? sec("เครื่องมือเชฟ · ช่วยเล่น", "Chef's tools · small help") + tools.map(row).join("") : "") +
+    `<div class="shop-note">ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ</div>`;
   $("#shop-grid").querySelectorAll(".buy").forEach((b) => b.addEventListener("click", (e) => { tapRipple(e); shopAction(b.dataset.id, b.dataset.a); }));
-  wireTips($("#shop-grid"));
-  wireBtn("#btn-shop-books", () => openUnlock("shop"));
+  $("#shop-grid").scrollTop = 0; moreCue();
+}
+// fix1201 shop: "more below" cue — soft fade + small label while the list still has rows below the fold
+function moreCue() {
+  const g = $("#shop-grid"), more = g.scrollHeight - g.clientHeight - g.scrollTop > 8;
+  g.classList.toggle("more", more); show("#shop-more", more);
+}
+// fix1201 shop: «สนับสนุนเชฟปัง» — books 2–5 + tip jar (same demo handlers + store.js prices), opened from the shop header
+function openSupport() {
+  $("#sup-book-price").textContent = getStorePrice("full_unlock");
+  if (!$("#sup-tips").dataset.on) { $("#sup-tips").innerHTML = tipJarHTML(); wireTips($("#sup-tips")); $("#sup-tips").dataset.on = 1; }
+  show("#support"); $(".sup-panel").scrollTop = 0; animIn($(".sup-panel")); audio.tap();
 }
 function shopAction(id, act) {
   const it = shopItem(id); if (!it || act === "none") return;
@@ -2165,7 +2178,7 @@ SCENES.shop = {
     const L = G.L;
     // v5c push4: the list needs ≥3 cards even on short screens (iPhone Safari with toolbars ≈ 664px):
     // the panel reserves ≥450px above the Back button and the chef shrinks/lifts so the hat stays in view above it.
-    const pBottom = G.H - G.sb - 66, top0 = L.bgDio.toY(905), pTop = Math.round(Math.max(G.st + 150, Math.min(top0, pBottom - 450)));
+    const pBottom = G.H - G.sb - 66, top0 = L.bgDio.toY(905), pTop = Math.round(Math.max(G.st + 150, Math.min(top0, pBottom - 520))); // fix1201 shop: smaller chef preview, more rows
     $(".shop-panel").style.top = pTop + "px";
     const h0 = L.bgDio.toY(1010) - L.bgDio.toY(560);
     let feet = L.bgDio.toY(1010), dh = h0;
@@ -2605,6 +2618,11 @@ function wireUI() {
   wireBtn("#btn-gear", () => openSettings());
   wireBtn("#coins", () => { if ($("#coins").classList.contains("tappable")) { G.shopBack = G.scene; goto("shop"); } });
   wireBtn("#btn-shop-t", () => { G.shopBack = "title"; goto("shop"); });
+  wireBtn("#btn-support", () => openSupport());
+  $("#sup-x").addEventListener("click", () => { audio.tap(); show("#support", false); });
+  $("#support").addEventListener("click", (e) => { if (e.target.id === "support") show("#support", false); });
+  wireBtn("#btn-sup-books", () => openUnlock("shop"));
+  $("#shop-grid").addEventListener("scroll", moreCue, { passive: true });
   wireBtn("#btn-shop-back", () => goto(G.shopBack === "title" ? "title" : "cookbook"));
   wireBtn("#btn-in-back", () => { show("#intro", false); G.memArm = null; });
   wireBtn("#btn-in-go", () => startDay(G.introDay));
