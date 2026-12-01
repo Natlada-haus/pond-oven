@@ -1825,7 +1825,7 @@ function renderCookbook(anim) {
   h += `<div class="cb-page" style="left:${Lt.left}px;top:${Lt.pageTop}px;width:${Lt.pw}px;height:${Lt.ph}px"><canvas id="cb-cv"></canvas></div>`;
   h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(64 * k)}px">
     <b class="ink" style="font-size:${(17 * k).toFixed(1)}px">ตำราพิซซ่าของราชาเป็ด</b>
-    <span class="ink" style="font-size:${(11 * k).toFixed(1)}px">เล่ม 1 · หมู่บ้านเป็ด · <img src="${UI("ui-star")}" alt=""> ${levelStars()}/60 · ดูชั้นตำรา</span></button>`;
+    <span class="ink" style="font-size:${Math.max(11, 11 * k).toFixed(1)}px">เล่ม 1 · หมู่บ้านเป็ด · <img src="${UI("ui-star")}" alt=""> ${levelStars()}/60 · ดูชั้นตำรา</span></button>`;
   for (let i = 0; i < 5; i++) {
     const n = firstN + i, L = LV(n), z = ZONES[i], x = Lt.left + (z.node[0] / 1024) * Lt.pw, y = Lt.pageTop + (z.node[1] / 1536) * Lt.ph;
     const stt = levelState(n), stars = save.days[n] || 0;
@@ -1845,7 +1845,7 @@ function renderCookbook(anim) {
   const tabY = Lt.bannerTop - 26, toCur = curPage && curPage !== page ? (curPage > page ? "r" : "l") : "";
   h += `<button class="cb-tab l${page === 1 ? " off" : ""}${toCur === "l" ? " has-cur" : ""}" id="cb-prev" style="top:${tabY}px" aria-label="previous page"><img src="${UI("ui-tabL")}" alt="">${toCur === "l" ? `<i class="tab-dot"></i>` : ""}</button>
     <button class="cb-tab r${page === 4 ? " off" : ""}${toCur === "r" ? " has-cur" : ""}" id="cb-next" style="top:${tabY}px" aria-label="next page"><img src="${UI("ui-tabR")}" alt="">${toCur === "r" ? `<i class="tab-dot"></i>` : ""}</button>`;
-  if (toCur) h += `<span class="tab-hint lab ${toCur}" style="top:${tabY + 9}px"><b class="ink">${toCur === "r" ? "ด่านที่เล่นอยู่ →" : "← ด่านที่เล่นอยู่"}</b></span>`;
+  if (toCur) h += `<span class="tab-hint lab ${toCur}" style="top:${tabY - 8}px"><b class="ink">${toCur === "r" ? "ด่านที่เล่นอยู่ →" : "← ด่านที่เล่นอยู่"}</b></span>`;
   // recipe banner B
   const B = Lt.bannerTop, rec = RECIPES[P.recipe], unlockedRec = save.days[page * 5] >= 1;
   h += `<div class="bn-strip" style="top:${B + 56}px"></div>

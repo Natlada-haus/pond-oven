@@ -466,6 +466,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 .node .st { position: absolute; width: 16px; height: 16px; }
 .node .lk { position: absolute; top: -12px; right: -14px; width: 24px; height: 24px; object-fit: contain; }
 .node .royal-seal { position: absolute; left: -22px; top: -16px; width: 26px; height: 26px; transform: rotate(-12deg); }
+.node.cur .royal-seal { left: auto; right: -22px; transform: rotate(12deg); } /* fix1201: keeps the left side free for the you-are-here marker */
 .node .nm { position: absolute; top: 47px; left: 50%; transform: translateX(-50%) rotate(-1deg); white-space: nowrap; font-family: var(--th); font-size: 12px; font-weight: 700; line-height: 1.5; padding: 2px 12px 3px; min-width: 70px; }
 .node.todo .nm { opacity: .85; }
 .node .spk { position: absolute; pointer-events: none; animation: spk 2.6s ease-in-out infinite; }
@@ -494,7 +495,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 .cb-tab.r .tab-dot { left: 4px; } .cb-tab.l .tab-dot { right: 4px; }
 @keyframes dotPulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: .7; } }
 .tab-hint { height: 24px; padding: 0 10px 1px; white-space: nowrap; pointer-events: none !important; transform: rotate(-1.5deg); }
-.tab-hint.r { right: 46px; } .tab-hint.l { left: 46px; }
+.tab-hint.r { right: 50px; } .tab-hint.l { left: 50px; }
 .tab-hint b { font-family: var(--th); font-size: 12px; font-weight: 400; line-height: 1; }
 .cb-tab { width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
 .cb-tab img { width: 44px; height: 44px; object-fit: contain; }
@@ -507,16 +508,16 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 .ing { width: 34px; height: 34px; object-fit: contain; pointer-events: none !important; }
 .ing.todo { filter: saturate(.3) brightness(1.1); opacity: .6; }
 .ing.cur { filter: drop-shadow(0 0 5px #ffd56a); }
-.ing-l { transform: translateX(-50%); font-size: 10.5px; line-height: 1.3; white-space: nowrap; color: #fffaf0; font-weight: 700; letter-spacing: .2px; pointer-events: none !important; }
+.ing-l { transform: translateX(-50%); font-size: 11px; line-height: 1.3; white-space: nowrap; color: #fffaf0; font-weight: 700; letter-spacing: .2px; pointer-events: none !important; }
 .ing-l.todo { color: #efe4d2; }
 .bn-seal { right: 8px; width: 76px; height: 80px; background: url("../assets/img/ui/seal-gold.webp") center/contain no-repeat; transform: rotate(9deg); display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 10px; pointer-events: none !important; line-height: 1.2; }
 .bn-seal b { color: #6b3a10 !important; font-size: 15px; }
-.bn-seal span { color: #7a4a1a; font-size: 9px; font-weight: 700; }
+.bn-seal span { color: #7a4a1a; font-size: 11px; line-height: 1.1; font-weight: 700; }
 .tiles { left: 10px; right: 10px; display: flex; gap: 8px; }
 .tile { flex: 1; position: relative; background: var(--grain), #FFF3DC; border: 2.5px solid #6B3E2A; border-radius: 14px; box-shadow: 0 3px 0 #6B3E2A; text-align: center; padding: 4px 2px 5px; line-height: 1.3; font-family: var(--th); color: var(--cocoa); cursor: pointer; }
 .tile img { height: 50px; max-width: 60px; object-fit: contain; display: block; margin: 0 auto; }
 .tile b { display: block; font-size: 12.5px; }
-.tile small { font-size: 9.5px; color: #8a6a58; }
+.tile small { font-size: 11px; line-height: 1.2; color: #8a6a58; }
 .tile.hot { background: var(--grain), #ffe9c2; }
 .q-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; border-radius: 10px; background: #C8432F; color: #fff; font-style: normal; font-family: var(--en); font-weight: 700; font-size: 12px; line-height: 18px; border: 2px solid #FFF3DC; box-shadow: 0 1px 0 #6B3E2A; }
 .cb-foot { left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 400; white-space: nowrap; color: #e9d4b4; line-height: 1.5; pointer-events: none !important; }
@@ -729,7 +730,7 @@ body.rm .btn.pop, body.rm #de-stamp.drop, body.rm .kg-seal { animation: fadeIn .
 #demo, #thanks { z-index: 45; }
 #king { z-index: 41; }
 .bn-seal.got b { font-size: 13px; }
-.bn-seal.got span { font-size: 10px; }
+.bn-seal.got span { font-size: 11px; }
 
 /* ═══ v5c push 4 ═══ */
 /* (1) level customer card: name + recipe wrap to 2 lines inside the card, ≥10px inner padding, pills stay inside */
