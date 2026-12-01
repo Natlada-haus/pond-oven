@@ -605,7 +605,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 .dk { background: var(--grain), #FFFBF1; border: 2px solid var(--line-s); border-radius: 12px; padding: 4px; line-height: 1.35; }
 .dk img { width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--line-s); }
 .dk b { display: block; font-size: 12px; } .dk small { font-size: 9px; }
-.dk.off img { filter: brightness(0) opacity(.25); }
+.dk.off img { filter: none; width: 64px; height: 68px; border-radius: 10px; border-color: transparent; background: transparent; object-fit: contain; }
 .th-chef { width: 120px; height: auto; animation: thHop .7s cubic-bezier(.3,1.6,.5,1) 2; margin-top: -10px; }
 @keyframes thHop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-16px) scaleY(1.04); } }
 .th-line { font-size: 15px; line-height: 1.55; background: #FFFBF1; border: 2px dashed rgba(107,62,42,.35); border-radius: 14px; padding: 6px 10px; text-align: left; }
@@ -616,7 +616,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 .dm-card { padding: 18px 14px 12px; width: 280px; }
 .dm-card b { display: block; font-size: 17px; line-height: 1.5; }
 .kg-card { padding-top: 14px; }
-.kg-seal { width: 110px; height: 110px; object-fit: contain; animation: stamp .5s cubic-bezier(.2,.9,.3,1.3); }
+.kg-seal { width: 124px; height: 124px; object-fit: contain; animation: stamp .5s cubic-bezier(.2,.9,.3,1.3); }
 .kg-line { font-size: 15.5px; line-height: 1.6; margin-top: 4px; }
 .kg-line b { display: block; color: var(--deep-coral); font-size: 18px; }
 .ul-card { padding: 16px 16px 12px; width: 344px; }
@@ -825,3 +825,9 @@ input[type=range]#set-vol { height: 48px; }
 .shop-sec { line-height: 1.3; }
 .shop-sec small { line-height: 1.35; }
 .de-tip { font-size: 14px; line-height: 1.5; margin: 4px 0; padding: 3px 10px; } .de-tip small { display: inline; margin-left: 6px; } /* loop r3 */
+
+/* ═══ loop mockups-in (local): A–D art ═══ */
+.ul-worlds { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 5px; margin: 2px 0 4px; }
+.ul-w { margin: 0; min-width: 0; }
+.ul-w img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: center 42%; border-radius: 10px; border: 2px solid var(--line-s); display: block; background: #F3E6D0; }
+.ul-w figcaption { font-size: 9.5px; font-weight: 700; line-height: 1.25; margin-top: 2px; color: var(--cocoa); word-break: keep-all; }

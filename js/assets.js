@@ -16,8 +16,10 @@ CHEESE_KEYS.forEach((k) => { LIST["cheese-" + k] = `cheese-${k}.webp`; });
 TOP_ORDER.forEach((t) => { const T = TOPPINGS[t]; LIST["top-" + t] = T.sprite + ".webp"; if (T.bowl) LIST["bowl-" + t] = T.bowl + ".webp"; });
 // v5c: cookbook page art, drawn UI kit (Codex), FX v2 sprites
 LIST["book/b01-page"] = "book/b01-page.webp";
+["world-lotus", "world-wheat", "world-mushroom", "world-castle"].forEach((k) => { LIST["book/" + k] = `book/${k}.webp`; });
+LIST["cheese-bowl"] = "cheese-bowl.webp";
 ["sparkle", "twinkle", "puff", "puff2", "splat", "drop", "steam", "steam2", "conf-pink", "conf-green", "star", "coin", "stamp-star", "tap-ripple"].forEach((k) => { LIST["fx/" + k] = `fx/${k}.webp`; });
-["ui-back", "ui-cog", "ui-tasks", "ui-coin", "ui-star", "ui-star0", "ui-lock", "ui-tabL", "ui-tabR", "ribbon", "label", "seal-gold", "seal-red", "sparkle", "twinkle", "sign-wood", "coin-plaque",
+["ui-back", "ui-cog", "ui-tasks", "ui-coin", "ui-star", "ui-star0", "ui-lock", "ui-tabL", "ui-tabR", "ribbon", "label", "seal-gold", "seal-red", "seal-king", "lock-envelope", "lock-frame", "lock-parchment", "sparkle", "twinkle", "sign-wood", "coin-plaque",
   "ing-0", "ing-1", "ing-2", "ing-3", "ing-4", "ing-5", "tile-daily", "tile-tools", "tile-ducks", "tile-settings"].forEach((k) => { LIST["ui/" + k] = `ui/${k}.webp`; });
 SHOP.forEach((it) => { if (it.img && !LIST[it.img]) LIST[it.img] = it.img + ".webp"; });
 

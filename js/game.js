@@ -1052,12 +1052,21 @@ SCENES.cheese = {
   },
 };
 function drawCheeseBlock(c, x, y, a) {
+  // loop mockups-in: grated-cheese bowl (approved B) in place of the painted white wedge
+  const im = IMG["cheese-bowl"];
   c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(-0.15 + Math.sin(G.t * 20) * (G.ptr ? 0.05 : 0));
-  c.strokeStyle = PAL.outline; c.lineWidth = 3;
-  c.fillStyle = "#F4D176";
-  c.beginPath(); c.moveTo(-26, 12); c.lineTo(26, 12); c.lineTo(26, -6); c.lineTo(-10, -22); c.lineTo(-26, -6); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#F8E5AA"; c.beginPath(); c.moveTo(-26, -6); c.lineTo(-10, -22); c.lineTo(26, -6); c.closePath(); c.fill(); c.stroke();
-  c.fillStyle = "#E5B44D"; [[-14, 2, 4], [6, 4, 3], [16, -1, 2.5]].forEach(([hx, hy, hr]) => { circ(c, hx, hy, hr); c.fill(); });
+  if (im) {
+    const w = 70, h = w * im.height / im.width;
+    c.fillStyle = "rgba(90,40,20,.22)"; ell(c, 2, h * 0.36, w * 0.42, 8); c.fill();
+    c.imageSmoothingQuality = "high";
+    c.drawImage(im, -w / 2, -h / 2, w, h);
+  } else {
+    c.strokeStyle = PAL.outline; c.lineWidth = 3;
+    c.fillStyle = "#F4D176";
+    c.beginPath(); c.moveTo(-26, 12); c.lineTo(26, 12); c.lineTo(26, -6); c.lineTo(-10, -22); c.lineTo(-26, -6); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = "#F8E5AA"; c.beginPath(); c.moveTo(-26, -6); c.lineTo(-10, -22); c.lineTo(26, -6); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = "#E5B44D"; [[-14, 2, 4], [6, 4, 3], [16, -1, 2.5]].forEach(([hx, hy, hr]) => { circ(c, hx, hy, hr); c.fill(); });
+  }
   c.restore();
 }
 
@@ -2096,8 +2105,9 @@ function openShelf() {
 // ── duck friends book (who you've met) ──
 function openDucks() {
   const met = questCtx().ducks;
-  $("#ducks-list").innerHTML = Object.entries(CUSTOMERS).map(([id, c]) => met.has(id) ? `<div class="dk"><img src="${faceURL(id)}" alt=""><b>${c.th}</b><small><span class="nw">${c.roleTh} ·</span> <span class="nw">${c.en}</span></small></div>`
-    : `<div class="dk off"><img src="${faceURL(id)}" alt=""><b>ยังไม่เจอ</b><small>ด่าน ${BOOK.levels.find((L) => L.cust.includes(id))?.index || "?"}</small></div>`).join("");
+  const LOCK_ART = ["lock-envelope", "lock-frame", "lock-parchment"];
+  $("#ducks-list").innerHTML = Object.entries(CUSTOMERS).map(([id, c], i) => met.has(id) ? `<div class="dk"><img src="${faceURL(id)}" alt=""><b>${c.th}</b><small><span class="nw">${c.roleTh} ·</span> <span class="nw">${c.en}</span></small></div>`
+    : `<div class="dk off"><img src="${UI(LOCK_ART[i % 3])}" alt=""><b>ยังไม่เจอ</b><small>ด่าน ${BOOK.levels.find((L) => L.cust.includes(id))?.index || "?"}</small></div>`).join("");
   show("#ducks"); animIn($("#ducks .dk-card"));
 }
 // ── daily decree board "ราชโองการประจำวัน" ──
