@@ -27,7 +27,10 @@ export class Audio {
       this.soft.type = "lowpass"; this.soft.frequency.value = 6500;
       this.master.connect(this.soft); this.soft.connect(this.comp); this.comp.connect(c.destination);
       this.sfx = c.createGain(); this.sfx.connect(this.master);
-      this.mus = c.createGain(); this.mus.gain.value = 0.55; this.mus.connect(this.master);
+      // fix1201: music gets its own path (same volume/mute via musMaster) instead of going through the SFX compressor
+      // (threshold −18 dB) and the 6.5 kHz lowpass, which pumped the music down on every SFX and dulled it
+      this.musMaster = c.createGain(); this.musMaster.connect(c.destination);
+      this.mus = c.createGain(); this.mus.gain.value = 0.42; this.mus.connect(this.musMaster);
       // white-noise buffer reused by all noisy sounds
       const len = c.sampleRate;
       this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
@@ -51,6 +54,7 @@ export class Audio {
     if (!this.ctx) return;
     const v = this.muted ? 0 : this.volume * 0.9;
     this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+    if (this.musMaster) this.musMaster.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
   }
   setVolume(v) { this.volume = v; this.applyVolume(); }
   setMuted(m) { this.muted = m; this.applyVolume(); }
@@ -283,8 +287,8 @@ export class Audio {
     if (this._musicBuf || this._musicLoading) return this._musicLoading;
     const tryLoad = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); const ab = await r.arrayBuffer(); return await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); };
     this._musicLoading = (async () => {
-      try { this._musicBuf = await tryLoad("assets/music/bgm-C.ogg"); }
-      catch (e) { try { this._musicBuf = await tryLoad("assets/music/bgm-C.mp3"); } catch (e2) { this._musicBuf = null; } }
+      // fix1201: there is no bgm-C.ogg in the game folder, so the old ogg-first try was a 404 on every start → mp3 only
+      try { this._musicBuf = await tryLoad("assets/music/bgm-C.mp3"); } catch (e2) { this._musicBuf = null; }
       this._musicLoading = null; return this._musicBuf;
     })();
     return this._musicLoading;
@@ -296,9 +300,15 @@ export class Audio {
     this._musicStarting = false;
     if (!buf || !this.musicOn || this._musicSrc) return;
     const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    // fix1201: loop the exact musical length (12 bars @ 92 bpm = 31.304 s). Some decoders (Safari) keep the MP3
+    // encoder delay/padding (~43 ms of silence), which made a small hiccup at every 31 s loop seam.
+    const LOOP = 12 * 4 * 60 / 92, ch = buf.getChannelData(0), lim = Math.min(ch.length, Math.round(0.08 * buf.sampleRate));
+    let lead = 0; while (lead < lim && Math.abs(ch[lead]) < 1e-4) lead++;
+    const ls = lead >= lim ? 0 : lead / buf.sampleRate;
+    if (buf.duration >= ls + LOOP - 0.002) { src.loopStart = ls; src.loopEnd = Math.min(buf.duration, ls + LOOP); }
     const g = this.ctx.createGain(); g.gain.value = 0.0001; src.connect(g); g.connect(this.mus);
     g.gain.setTargetAtTime(0.55, this.ctx.currentTime, 0.6);
-    src.start(); this._musicSrc = src; this._musicGain = g;
+    src.start(0, ls); this._musicSrc = src; this._musicGain = g;
   }
   stopMusic() {
     const src = this._musicSrc, g = this._musicGain; this._musicSrc = null; this._musicGain = null;
