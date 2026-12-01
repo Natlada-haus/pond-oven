@@ -2603,7 +2603,12 @@ function render() {
 // with the mood: neutral by default, a short happy pop when a step goes well / a topping matches the card, a short
 // meh wobble when something is off (off-recipe topping, near-burn, a weak step). Reduced motion: swap only.
 const CARD = 58;
-const tutOn = () => !!G.tut && !$("#tut").classList.contains("hide");
+// true only while a tutorial card actually covers the card's corner (a tutorial at the bottom leaves it visible)
+const tutOn = () => {
+  const t = $("#tut"); if (!G.tut || t.classList.contains("hide")) return false;
+  const b = t.getBoundingClientRect(), top = (b.top - G.oy) / G.s, bot = (b.bottom - G.oy) / G.s, R = miniCard();
+  return top < R.y + R.s + 8 && bot > R.y - 8;
+};
 function miniCard() {
   const el = $("#instr"), ib = el && el.offsetHeight ? el.offsetTop + el.offsetHeight : G.st + 154;
   return { x: 390 - CARD - 8, y: Math.round(ib + 8), s: CARD };
