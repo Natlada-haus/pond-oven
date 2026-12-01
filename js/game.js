@@ -393,16 +393,32 @@ let toastTimer = 0;
 function toast(th, en = "", kind = "good") {
   const el = $("#toast");
   $("#toast-th").textContent = th; $("#toast-en").textContent = en;
-  el.className = kind; el.style.top = STEP_SCENES.includes(G.scene) ? "" : (G.st + 70) + "px";
+  el.className = kind; el.style.top = STEP_SCENES.includes(G.scene) ? "" : (G.st + 70) + "px"; el.style.maxWidth = ""; el.style.whiteSpace = "";
   // loop r1: on the prep steps the toast is a solid chalk chip sitting just ABOVE the pizza (never over it)
   if (["dough", "sauce", "cheese", "toppings", "slice"].includes(G.scene)) {
     el.classList.add("board"); el.classList.remove("hide");
     el.style.top = Math.max(G.st + 4, Math.round(G.L.py - G.L.R * Math.max(1, G.pizza?.dough || 1) - 6 - el.offsetHeight)) + "px";
   }
-  el.style.left = ""; toastAvoidSay();
+  el.style.left = ""; toastAvoidCard(); toastAvoidSay();
   animIn(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add("hide"), 950);
+}
+// fix1201 r2: …nor on the customer portrait card (top-right): slide it left of the card, wrapping a long line if needed
+function toastAvoidCard() {
+  const t = $("#toast");
+  if (!G.mini || !t.classList.contains("board") || tutOn()) return;
+  const R = miniCard(), gap = 8;
+  const box = () => ({ w: t.offsetWidth, h: t.offsetHeight, y: t.offsetTop, x: t.offsetLeft - t.offsetWidth / 2 });
+  let b = box();
+  if (!(b.x + b.w > R.x - gap && b.y < R.y + R.s + gap && b.y + b.h > R.y - gap)) return;
+  const room = R.x - gap - 6;
+  if (b.w > room) { // too wide for the space left of the card: a smaller line first, then wrap; the bottom edge stays above the pizza
+    const bottom = b.y + b.h; t.classList.add("tight"); b = box();
+    if (b.w > room) { t.style.maxWidth = room + "px"; t.style.whiteSpace = "normal"; b = box(); }
+    t.style.top = Math.max(G.st + 4, bottom - b.h) + "px"; b = box();
+  }
+  t.style.left = Math.round(Math.min(195, R.x - gap - b.w / 2)) + "px";
 }
 // loop r2: the step toast chip must not sit on the customer's quip bubble — measure both (stage px) and
 // slide the chip left (it stays above the pizza); if it still can't clear, drop it just below the bubble
@@ -415,7 +431,9 @@ function toastAvoidSay() {
   if (!hit(tx)) return;
   const nx = qx - gap - tw; // left of the bubble
   if (nx >= 6) { t.style.left = Math.round(nx + tw / 2) + "px"; return; }
-  t.style.top = Math.round(qy + qh + gap) + "px";
+  // fix1201 r2: the bubble now shares the strip above the pizza with the chip (it sits beside the portrait card):
+  // the chip keeps its slot (never pushed onto the pizza) and the quip bubble steps aside — the card's face still reacts
+  clearTimeout(sayTimer); q.classList.add("hide");
 }
 function setCoins(bump) {
   $("#coin-n").textContent = save.coins;

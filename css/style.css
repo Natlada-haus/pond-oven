@@ -953,3 +953,6 @@ small { font-weight: 400; }
 /* fix1201 r2: local play-log links in Settings (quiet, Regular weight; «ลบ» gets a full 48px target) */
 #set-log, #set-log-clear { font-weight: 400; font-size: 12.5px; }
 #set-log-clear { min-width: 56px; text-align: center; }
+/* fix1201 r2: a long step chip beside the customer card: one size smaller before it wraps */
+#toast.board.tight { padding: 7px 16px 8px; }
+#toast.board.tight span { font-size: 16px; }
