@@ -2031,8 +2031,8 @@ SCENES.dayend = {
     G.questDone = questEvent(quests(), "level", { key: d.id, stars, prevStars: prev, firstClear, index: D.n, royal: !!d.royal, page3 });
     persist(); setCoins(bonus + gift > 0);
     G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear, gift };
-    $("#de-rib").innerHTML = `ผ่านด่าน ${D.n}!<small>Level ${D.n} · ${d.en}</small>`;
-    if (stars === 0) $("#de-rib").innerHTML = `จบด่าน ${D.n}<small>Level ${D.n}</small>`;
+    // fix1201 r2: the level shows ONE name everywhere (map node, footer, intro, day-end): Thai name first + small English
+    $("#de-rib").innerHTML = `${stars === 0 ? "จบ" : "ผ่าน"}ด่าน ${D.n}${stars === 0 ? "" : "!"}<small>${d.th} · ${d.en}</small>`;
     popStars($("#de-stars"), stars, 400, "dayend");
     $("#de-total").innerHTML = `คะแนนรวม <b>${total}</b><small>1 ดาว ${tot[0]} · 2 ดาว ${tot[1]} · 3 ดาว ${tot[2]}</small>`;
     const lines = [["ไม่เป็นไรนะ ลองอีกครั้งกัน เชฟเชื่อว่าทำได้!", "That's okay, let's try again!"], ["ผ่านแล้ว! ด่านต่อไปเปิดแล้วนะ", "Cleared! The next level is open."],
