@@ -826,7 +826,7 @@ SCENES.title = {
     setTimeout(() => { if (G.scene === "title" && !G.trans) chefSay(G.chefLine); }, 900);
   },
   update(dt) {
-    updateDuck(G.chef, dt); if (G.sceneT > 0.6 && Math.random() < dt * 0.25) quackDuckSilent(G.chef);
+    updateDuck(G.chef, dt); if (G.sceneT > 0.6 && !reduced() && Math.random() < dt * 0.25) quackDuckSilent(G.chef);
     // r2b: a soft wisp of steam rises from the oven mouth every ~1.3 s (fx steam sprites; none with reduced motion)
     if (!reduced() && (G.steamT -= dt) <= 0) { const O = G.L.oven; G.steamT = 1.1 + Math.random() * 0.5; fx("steam", O.x - O.r * 0.15 + (Math.random() - 0.5) * O.r * 0.5, O.y - O.r * 0.45, { size: 0.62, alpha: 0.5 }); }
   },
@@ -1545,13 +1545,15 @@ SCENES.slice = {
     const R = L.R * P.dough * 1.06, gs = sliceGuides();
     let aim = -1; const t = G.trail;
     if (t) { const dx = t.x1 - t.x0, dy = t.y1 - t.y0, len = Math.hypot(dx, dy); if (len > L.R * 0.5) { let a = Math.atan2(dy, dx); if (a < 0) a += Math.PI; aim = snapGuide(a % Math.PI, Math.abs((L.px - t.x0) * dy - (L.py - t.y0) * dx) / len / L.R); } }
-    c.save(); c.lineCap = "round"; c.setLineDash([1, 9]);
+    c.save(); c.lineCap = "round"; c.setLineDash([0.1, 10]); // round dots, like a pencil-dotted line in the recipe book
     gs.forEach((g, i) => {
       const lit = G.guideLit && G.guideLit.i === i ? G.guideLit.t / 0.6 : 0, used = P.cuts.some((k) => angDiff(k.ang, g) < 0.01);
       if (used && !lit) return;
       const on = i === aim ? 1 : lit;
-      c.strokeStyle = `rgba(255,250,236,${0.42 + 0.5 * on})`; c.lineWidth = 2.6 + on * 1.4;
-      c.beginPath(); c.moveTo(L.px - Math.cos(g) * R, L.py - Math.sin(g) * R); c.lineTo(L.px + Math.cos(g) * R, L.py + Math.sin(g) * R); c.stroke();
+      const ux = Math.cos(g), uy = Math.sin(g), r0 = L.R * 0.1; // two half-lines out from the centre (no dot pile-up where guides cross)
+      c.beginPath(); c.moveTo(L.px + ux * r0, L.py + uy * r0); c.lineTo(L.px + ux * R, L.py + uy * R); c.moveTo(L.px - ux * r0, L.py - uy * r0); c.lineTo(L.px - ux * R, L.py - uy * R);
+      c.strokeStyle = `rgba(107,62,42,${0.3 + 0.15 * on})`; c.lineWidth = 5 + on * 2; c.stroke(); // soft ink halo so the dots read on pale cheese
+      c.strokeStyle = `rgba(255,248,232,${0.78 + 0.22 * on})`; c.lineWidth = 3 + on * 1.6; c.stroke();
     });
     c.restore();
   },
