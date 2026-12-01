@@ -419,6 +419,7 @@ function toastAvoidSay() {
 }
 function setCoins(bump) {
   $("#coin-n").textContent = save.coins;
+  $("#coins").classList.toggle("zero", save.coins <= 0 && !["serve", "result", "shop"].includes(G.scene)); // review: no "0" coin pill before the first coins
   if (bump) animIn($("#coins"), "bump");
 }
 function setProgress(p, ready) {
@@ -625,6 +626,7 @@ function enterScene(name) {
   $("#btn-done").classList.remove("pulse");
   // coin pill opens the shop only from calm screens (never mid-pizza)
   $("#coins").classList.toggle("tappable", ["title", "cookbook", "dayend"].includes(name));
+  $("#coins").classList.toggle("zero", save.coins <= 0 && !["serve", "result", "shop"].includes(name));
   show("#timer", STEP_SCENES.includes(name) && !!(G.day && G.day.def.time));
   if (G.tut) tutHide();
   show("#chef-say", false);
@@ -1854,7 +1856,7 @@ function cbLayout() {
 function renderCookbook(anim) {
   const page = G.cbPage, P = PAGES[page - 1], Lt = cbLayout(), k = Lt.pw / 374, el = $("#cookbook");
   const firstN = (page - 1) * 5 + 1, cur = curLevel();
-  const coinHTML = `<div class="cb-coin" style="top:${G.st}px"><img src="${UI("ui-coin")}" alt=""><b id="cb-coins">${save.coins}</b></div>`;
+  const coinHTML = `<div class="cb-coin${save.coins > 0 ? "" : " zero"}" style="top:${G.st}px"><img src="${UI("ui-coin")}" alt=""><b id="cb-coins">${save.coins}</b></div>`;
   let h = `<button class="cb-rb" id="cb-back" style="left:12px;top:${G.st + 4}px" aria-label="back"><img src="${UI("ui-back")}" alt=""></button>
     <button class="cb-rb" id="cb-tasks" style="right:64px;top:${G.st + 4}px" aria-label="royal decrees"><img src="${UI("ui-tasks")}" alt="">${questBadge()}</button>
     <button class="cb-rb" id="cb-cog" style="right:12px;top:${G.st + 4}px" aria-label="settings"><img src="${UI("ui-cog")}" alt=""></button>${coinHTML}`;
@@ -1990,7 +1992,8 @@ function openIntro(n) {
   $("#in-title").innerHTML = `${d.th}<small>${d.en}</small>`;
   $("#in-story").innerHTML = `<b>เชฟปัง:</b> “${d.story[0]}”<small>${d.story[1]}</small>`;
   $("#in-goal").innerHTML = `เป้าหมาย: เสิร์ฟ ${d.orders} ถาด<small>Goal: serve ${d.orders} pizzas${d.time ? ` · bonus coins under ${Math.round(d.time * (1 + getPerk("patience")))}s (optional)` : ""}</small>`;
-  $("#in-stars").innerHTML = tot.map((v, i) => `<span>${miniStars(i + 1)}<b>${v}</b></span>`).join("");
+  // review (dr eggbot): the star goal before each level = average score per pizza for 1/2/3 stars (same thresholds as the result)
+  $("#in-stars").innerHTML = `<em class="in-sg">ดาวของด่านนี้ · คะแนนเฉลี่ยต่อถาด<small>Stars · average score per pizza</small></em>` + d.stars.map((v, i) => `<span>${miniStars(i + 1)}<b>${v}+</b></span>`).join("");
   const nw = [];
   if (d.intro) nw.push(`<span><img class="dc-face" src="${faceURL(d.intro)}" alt="">ลูกค้าใหม่ ${CUSTOMERS[d.intro].th}</span>`);
   const newTops = prev ? d.tops.filter((t) => !prev.tops.includes(t)) : [];
