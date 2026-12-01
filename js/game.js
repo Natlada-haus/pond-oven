@@ -10,6 +10,7 @@ import { clamp, lerp, TAU, easeOutBack, easeInOutCubic, rng, spring, makeCanvas,
 import { renderPizza, drawFire, drawGlow, drawPeel, drawPlate, drawHeart, drawSparkle, drawRays, drawDuckSprite, hatRise, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
 import { IMG, BOWL, preload, imgURL } from "./assets.js";
 import { Audio } from "./audio.js";
+import { track, events as playLog, exportJSON as playLogJSON, clearEvents as clearPlayLog } from "./analytics.js";
 
 const $ = (s) => document.querySelector(s);
 const cv = $("#cv");
@@ -138,8 +139,6 @@ function resize() {
   L.R = Math.max(96, Math.min(122, Math.floor((H - botY - topY) / 2 - 4)));
   L.trayY = H - sb - 112;
   layoutTrays();
-  // mini customer portrait (right edge, beside the pizza's upper half)
-  L.miniFoot = L.py - L.R * 0.28; L.miniH = 92;
   document.documentElement.style.setProperty("--toast", Math.round(L.py - 36) + "px");
   // background art placement (cover-fit to the whole viewport) + anchors derived from the images
   const e = extents();
@@ -506,7 +505,7 @@ function say(kind, force = false) {
   const el = $("#say"); el.classList.remove("hide"); animIn(el); requestAnimationFrame(toastAvoidSay);
   clearTimeout(sayTimer); sayTimer = setTimeout(() => el.classList.add("hide"), 2300);
   const m = G.mini;
-  if (m) { m.mood = kind === "good" ? "happy" : kind === "oops" || kind === "spicy" ? "meh" : "neutral"; m.moodT = 1.8; quackDuck(m, kind === "good"); if (kind === "good") m.hop = 0.45; }
+  if (m) { react(kind === "good" ? "happy" : kind === "oops" || kind === "spicy" ? "meh" : "neutral"); quackDuck(m, kind === "good"); }
 }
 
 // fix1201: every star in the UI is a hand-drawn sprite (no vector / glyph stars). Small = ui-star / ui-star0 (map kit),
@@ -1276,6 +1275,7 @@ SCENES.toppings = {
     } else {
       const pitch = TOP_PITCH[type] || 1;
       audio.toppingA(pitch); if (cnt[type] <= rec[type]) audio.correctA(cnt[type]); buzz(10);
+      if (cnt[type] === rec[type]) react("happy"); else if (cnt[type] > rec[type]) react("meh"); // fix1201 r2: the customer card reacts
       fx("pop", px, py, { size: 0.9 }); fx("sparkle", px, py, { n: 2, sp: 60, size: 0.8 });
       if (cnt[type] > rec[type]) toast("เกินสูตรแล้ว", "Too many!", "warn");
     }
@@ -1327,7 +1327,7 @@ SCENES.oven = {
       if (Math.random() < dt * 9) audio.crackle();
       if (prev < Z.lo && P.bake >= Z.lo) { audio.plink(1.5); buzz(12); toast(hasReq("crisp") ? "อีกนิดให้กรอบ…" : "ตอนนี้แหละ!", hasReq("crisp") ? "A bit more for crispy…" : "Now!"); }
       if (hasReq("crisp") && prev < Z.clo && P.bake >= Z.clo) { audio.plinkCrisp(); buzz(12); toast("กรอบแล้ว เอาออก!", "Crispy now!"); }
-      if (prev < Z.hi && P.bake >= Z.hi) { audio.warnTick(1); audio.error(); toast("ใกล้ไหม้แล้ว! รีบเอาออก", "Almost burnt · take it out!", "warn"); } // review: clear pre-burn warning (+ gauge label / hot button below)
+      if (prev < Z.hi && P.bake >= Z.hi) { audio.warnTick(1); audio.error(); toast("ใกล้ไหม้แล้ว! รีบเอาออก", "Almost burnt · take it out!", "warn"); react("meh"); } // review: clear pre-burn warning (+ gauge label / hot button below)
       $("#btn-pull").classList.toggle("hot", P.bake >= Z.hi && P.bake < BAKE.burnt);
       if (prev < BAKE.burnt - 0.05 && P.bake >= BAKE.burnt - 0.05) { audio.warnTick(2); buzz(8); } // loop r2: nearly burnt
       if (P.bake > 0.55 && Math.random() < dt * 3) fx("steam", L.px + (Math.random() - 0.5) * 120, mouthY - 30, { size: 0.9 });
@@ -1680,6 +1680,8 @@ SCENES.serve = {
     const isNew = !save.done[recId];
     G.score = { parts: sub, total, stars, coins, pay, paidBefore: before, isNew, tier, happy: tier === "happy", burnt, scorched, complete, reqs, pen, peekPen, perkPts, tip, fast, time: Math.round(G.cookT || 0), limit: Math.round(limit), off: P.offRecipe || {}, memory: M };
     G.day.results.push({ cust: G.order.cust, recipe: recId, total, stars, coins, pay, tier, parts: sub }); // loop r3: parts → day-end practice line
+    track("order_result", { level: D.n, order: G.day.i + 1, stars, total, burnt: !!burnt });
+    if (pay > 0) track("coins_earned", { n: pay, src: "order" });
     save.done[recId] = true; save.coins += pay; save.served++; save.met[G.order.cust] = (save.met[G.order.cust] || 0) + 1;
     // daily decrees (retry-safe: each order key counts once, best attempt)
     const Q = quests(), newest = questCtx().recipes.slice(-1)[0];
@@ -2011,6 +2013,7 @@ function startDay(n) {
   const def = dayDef(n), fest = activeCorner();
   G.day = { n, def, orders: dayOrders(n, fest ? fest.id : null), i: 0, results: [], diff: withPerks(difficulty(def)) };
   show("#intro", false);
+  track("level_start", { level: n, replay: (save.days[n] || 0) > 0 });
   goto("order");
 }
 
@@ -2031,6 +2034,8 @@ SCENES.dayend = {
     G.questDone = questEvent(quests(), "level", { key: d.id, stars, prevStars: prev, firstClear, index: D.n, royal: !!d.royal, page3 });
     persist(); setCoins(bonus + gift > 0);
     G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear, gift };
+    track("level_complete", { level: D.n, stars, total, coins: earned + bonus + gift });
+    if (bonus + gift > 0) track("coins_earned", { n: bonus + gift, src: gift ? "level_gift" : "level_stars" });
     // fix1201 r2: the level shows ONE name everywhere (map node, footer, intro, day-end): Thai name first + small English
     $("#de-rib").innerHTML = `${stars === 0 ? "จบ" : "ผ่าน"}ด่าน ${D.n}${stars === 0 ? "" : "!"}<small>${d.th} · ${d.en}</small>`;
     popStars($("#de-stars"), stars, 400, "dayend");
@@ -2152,7 +2157,7 @@ function shopAction(id, act) {
   const it = shopItem(id); if (!it || act === "none") return;
   const P = PERKS[id];
   audio.tap(); buzz(6);
-  const pay = (n) => { if (save.coins < n) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return false; } save.coins -= n; return true; };
+  const pay = (n) => { if (save.coins < n) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return false; } save.coins -= n; track("coins_spent", { item: id, n, act }); return true; };
   const wear = () => { if (it.kind === "decor") save.decorEq = id; else save[it.kind] = id; };
   if (act === "buy") {
     if (!pay(P ? P.cost[0] : it.price)) return;
@@ -2208,7 +2213,7 @@ function tipJarHTML() {
 function wireTips(root) { root.querySelectorAll(".tj").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); tipTap(b.dataset.tip); })); }
 async function tipTap(id) {
   // TODO(parental gate): await parentalGate() before any real purchase; demo shows a note + thank-you preview only.
-  const t = TIPS.find((x) => x.id === id);
+  const t = TIPS.find((x) => x.id === id); track("tip_tap", { id });
   $("#thanks-tier").textContent = `${t.th} · ${getStorePrice(id)}`;
   show("#thanks"); animIn($("#thanks .th-card"));
   audio.quack(1.2, true); setTimeout(() => audio.fanfare(true), 250);
@@ -2216,7 +2221,7 @@ async function tipTap(id) {
 // ── unlock card (P0-1): after the first L20 clear (once), or from a locked book / the shop button ──
 function openUnlock(from) {
   $("#ul-buy").innerHTML = `เปิดตำราเล่ม 2–5 · ${getStorePrice("full_unlock")}<small>ซื้อครั้งเดียว</small>`;
-  show("#unlock"); animIn($("#unlock .ul-card")); audio.fanfare(true);
+  show("#unlock"); animIn($("#unlock .ul-card")); audio.fanfare(true); track("unlock_view", { from });
   if (from === "royal") { save.unlockSeen = true; persist(); }
 }
 function demoNote(th, en) { $("#demo-th").textContent = th; $("#demo-en").textContent = en; show("#demo"); animIn($("#demo .dm-card")); audio.plink(); }
@@ -2276,14 +2281,14 @@ function renderQuests() {
 }
 function claimQuest(id) {
   const Q = quests(), q = Q.list.find((x) => x.id === id); if (!q || Q.claimed[id] || progressOf(Q, q) < q.target) return;
-  Q.claimed[id] = true; save.coins += q.reward.coins; save.bonusStars = (save.bonusStars || 0) + (q.reward.stars || 0);
+  Q.claimed[id] = true; save.coins += q.reward.coins; track("coins_earned", { n: q.reward.coins, src: "decree" }); save.bonusStars = (save.bonusStars || 0) + (q.reward.stars || 0);
   persist(); setCoins(true); audio.fanfare(true); buzz([10, 30, 10]); toast("รับรางวัลแล้ว!", `+${q.reward.coins} coins${q.reward.stars ? " · +1 bonus star" : ""}`);
   const cbc = $("#cb-coins"); if (cbc) cbc.textContent = save.coins;
   renderQuests();
 }
 function claimChest() {
   const Q = quests(); if (Q.chest || !allDone(Q)) return;
-  Q.chest = true; save.coins += REWARD.chest.coins; save.bonusStars = (save.bonusStars || 0) + REWARD.chest.stars;
+  Q.chest = true; save.coins += REWARD.chest.coins; track("coins_earned", { n: REWARD.chest.coins, src: "chest" }); save.bonusStars = (save.bonusStars || 0) + REWARD.chest.stars;
   persist(); setCoins(true); audio.fanfare(true); toast("เปิดหีบของพระราชาแล้ว!", `+${REWARD.chest.coins} coins · +1 bonus star`);
   const cbc = $("#cb-coins"); if (cbc) cbc.textContent = save.coins;
   renderQuests();
@@ -2484,7 +2489,7 @@ function frame(now) {
   if (STEP_SCENES.includes(G.scene)) {
     G.cookT = (G.cookT || 0) + dt;
     if (G.tut) G.tut.t += dt;
-    if (G.mini) { updateDuck(G.mini, dt); if (G.mini.moodT > 0 && (G.mini.moodT -= dt) <= 0) G.mini.mood = "neutral"; }
+    if (G.mini) { updateDuck(G.mini, dt); G.mini.popT = (G.mini.popT ?? 9) + dt; if (G.mini.moodT > 0 && (G.mini.moodT -= dt) <= 0) G.mini.mood = "neutral"; }
     if (G.day && G.day.def.time) { const lim = Math.round(G.day.def.time * (1 + getPerk("patience"))), n = Math.floor(G.cookT); if (n !== G.timerN) { G.timerN = n; $("#timer-n").textContent = n + "/" + lim; $("#timer").classList.toggle("late", n > lim); } }
   }
   // fps sample (QA + auto quality: below 45 fps the FX counts halve)
@@ -2531,15 +2536,46 @@ function render() {
   fxDraw(ctx);
   drawTrans(ctx);
 }
-// v5: the customer keeps watching while you cook — small sprite at the right edge, beside the pizza's upper half
+// fix1201 r2: the customer keeps watching while you cook — a small hand-drawn portrait card in the empty top-right
+// corner of the play area (below the instruction card, clear of the pizza, trays, buttons and gauge). The face swaps
+// with the mood: neutral by default, a short happy pop when a step goes well / a topping matches the card, a short
+// meh wobble when something is off (off-recipe topping, near-burn, a weak step). Reduced motion: swap only.
+const CARD = 58;
+const tutOn = () => !!G.tut && !$("#tut").classList.contains("hide");
+function miniCard() {
+  const el = $("#instr"), ib = el && el.offsetHeight ? el.offsetTop + el.offsetHeight : G.st + 154;
+  return { x: 390 - CARD - 8, y: Math.round(ib + 8), s: CARD };
+}
+function react(mood) {
+  const m = G.mini; if (!m) return;
+  m.mood = mood; m.moodT = mood === "neutral" ? 0 : 1.6; m.popT = 0; m.popK = mood;
+}
 function drawMini(c) {
-  const L = G.L, m = G.mini, im = duckImg(m); if (!im) return;
-  const h = L.miniH, w = h * im.width / im.height;
-  m.scale = h / DUCK_H; m.x = 390 - w / 2 - 2; m.y = L.miniFoot;
-  c.save(); c.fillStyle = "rgba(255,243,220,.35)"; ell(c, m.x, m.y - 2, w * 0.5, 7); c.fill(); c.restore();
-  drawDuckS(c, m);
-  const pos = Math.round(w) + "," + Math.round(G.H - (m.y - h + 6));
-  if (pos !== G.sayPos) { G.sayPos = pos; const el = $("#say"); el.style.right = Math.round(w + 2) + "px"; el.style.bottom = Math.round(G.H - (m.y - h + 6)) + "px"; }
+  const m = G.mini, def = G.cust && G.cust.def; if (!m || !def) return;
+  if (tutOn()) return; // the tutorial card sits over this corner: hide instead of overlapping
+  const im = IMG[`${def.sprite}-${m.mood}`] || IMG[`${def.sprite}-neutral`]; if (!im) return;
+  const R = miniCard(), [fx0, fy0, fs] = def.face, rm = reduced();
+  const t = m.popT ?? 9, k = clamp(t / 0.42);
+  let sc = 1, dx = 0, rot = -0.035;
+  if (!rm && k < 1) {
+    if (m.popK === "happy") sc = 1 + 0.14 * Math.sin(Math.PI * k) * (1 - k * 0.4);
+    else if (m.popK === "meh") { dx = Math.sin(k * Math.PI * 5) * 3 * (1 - k); rot += Math.sin(k * Math.PI * 4) * 0.03 * (1 - k); }
+  }
+  const cx = R.x + R.s / 2 + dx, cy = R.y + R.s / 2;
+  c.save(); c.translate(cx, cy); c.rotate(rot); c.scale(sc, sc);
+  const h = R.s / 2;
+  c.fillStyle = "rgba(107,62,42,.28)"; rr(c, -h + 1, -h + 3, R.s, R.s, 14); c.fill(); // soft drop shadow
+  c.fillStyle = "#FFF6E6"; rr(c, -h, -h, R.s, R.s, 14); c.fill();
+  c.save(); rr(c, -h + 3, -h + 3, R.s - 6, R.s - 6, 11); c.clip();
+  c.fillStyle = m.mood === "happy" ? "#E5F4EC" : m.mood === "meh" ? "#FBE3DA" : "#F6E7CB"; c.fillRect(-h, -h, R.s, R.s);
+  c.imageSmoothingQuality = "high";
+  c.drawImage(im, fx0 - fs / 2, fy0 - fs / 2, fs, fs, -h + 3, -h + 3, R.s - 6, R.s - 6);
+  c.restore();
+  c.strokeStyle = "#6B3E2A"; c.lineWidth = 2; c.lineJoin = "round"; rr(c, -h, -h, R.s, R.s, 14); c.stroke();
+  c.restore();
+  // the speech bubble sits to the left of the card, its tail corner pointing at it
+  const pos = Math.round(390 - R.x + 4) + "," + Math.round(G.H - (R.y + R.s - 2));
+  if (pos !== G.sayPos) { G.sayPos = pos; const el = $("#say"); el.style.right = Math.round(390 - R.x + 4) + "px"; el.style.bottom = Math.round(G.H - (R.y + R.s - 2)) + "px"; }
 }
 function drawCounterLayer() {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2598,7 +2634,7 @@ function closeSettings() {
   show("#settings", false); G.paused = false; document.body.classList.remove("set-open");
   if (G.scene === "oven" && G.ov && G.ov.phase === "bake") audio.fireStart();
 }
-function leaveTo(scene) { closeSettings(); audio.fireStop(); show("#sharebox", false); G.mini = null; goto(scene); }
+function leaveTo(scene) { if (STEP_SCENES.includes(G.scene) || G.scene === "order") track("quit_step", { step: G.scene, level: G.day && G.day.n }); closeSettings(); audio.fireStop(); show("#sharebox", false); G.mini = null; goto(scene); }
 function afterLevel(n) {
   // back to the cookbook: a first clear fills its zone with colour, then the next level card (or the L20 unlock moment)
   const next = n + 1 <= DAY_COUNT ? () => openIntro(n + 1) : null;
@@ -2614,9 +2650,9 @@ function wireUI() {
   wireBtn("#btn-pull", () => SCENES.oven.pull());
   wireBtn("#btn-peek", () => peekMemory());
   wireBtn("#btn-next", () => { if (G.day.i + 1 < G.day.orders.length) { G.day.i++; goto("order"); } else goto("dayend"); });
-  wireBtn("#btn-share", () => openShare());
+  wireBtn("#btn-share", () => { track("share_tap", { step: "open" }); openShare(); });
   wireBtn("#btn-share-close", () => show("#sharebox", false));
-  wireBtn("#btn-share-go", () => doShare());
+  wireBtn("#btn-share-go", () => { track("share_tap", { step: "send" }); doShare(); });
   wireBtn("#btn-gear", () => openSettings());
   wireBtn("#coins", () => { if ($("#coins").classList.contains("tappable")) { G.shopBack = G.scene; goto("shop"); } });
   wireBtn("#btn-shop-t", () => { G.shopBack = "title"; goto("shop"); });
@@ -2646,11 +2682,25 @@ function wireUI() {
   wireBtn("#btn-th-ok", () => show("#thanks", false));
   wireBtn("#btn-dm-ok", () => show("#demo", false));
   wireBtn("#btn-kg-ok", () => { show("#king", false); const t = G.kingThen; G.kingThen = null; if (t) t(); });
-  wireBtn("#ul-buy", async () => { await parentalGate(); demoNote("เดโม · ยังไม่เปิดขาย", "Demo · not on sale yet"); }); // TODO(StoreKit): purchase('full_unlock')
+  wireBtn("#ul-buy", async () => { track("purchase_tap", { id: "full_unlock" }); await parentalGate(); demoNote("เดโม · ยังไม่เปิดขาย", "Demo · not on sale yet"); }); // TODO(StoreKit): purchase('full_unlock')
   wireBtn("#ul-later", () => show("#unlock", false));
-  wireBtn("#ul-restore", async () => { await restorePurchases(); demoNote("เดโม · ยังไม่มีการซื้อให้กู้คืน", "Demo · nothing to restore yet"); });
-  wireBtn("#set-restore", async () => { await restorePurchases(); demoNote("เดโม · ยังไม่มีการซื้อให้กู้คืน", "Demo · nothing to restore yet"); });
+  wireBtn("#ul-restore", async () => { track("purchase_tap", { id: "restore" }); await restorePurchases(); demoNote("เดโม · ยังไม่มีการซื้อให้กู้คืน", "Demo · nothing to restore yet"); });
+  wireBtn("#set-restore", async () => { track("purchase_tap", { id: "restore" }); await restorePurchases(); demoNote("เดโม · ยังไม่มีการซื้อให้กู้คืน", "Demo · nothing to restore yet"); });
   wireBtn("#set-books", () => { closeSettings(); openUnlock("settings"); });
+  // fix1201 r2: local play log — copy (or download) the JSON; «ลบ» needs a second tap within 3 s
+  wireBtn("#set-log", async () => {
+    const json = playLogJSON(), n = playLog().length;
+    let ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(json); ok = true; } } catch (e) { ok = false; }
+    if (!ok) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.download = "pond-oven-play-log.json"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    toast(ok ? `คัดลอกข้อมูลการเล่นแล้ว (${n})` : `บันทึกไฟล์ข้อมูลการเล่นแล้ว (${n})`, ok ? "Play log copied" : "Play log downloaded");
+  });
+  let logClearT = 0;
+  wireBtn("#set-log-clear", () => {
+    const b = $("#set-log-clear");
+    if (Date.now() - logClearT > 3000) { logClearT = Date.now(); b.textContent = "แตะอีกครั้งเพื่อลบ"; setTimeout(() => { b.textContent = "ลบ"; }, 3000); return; }
+    logClearT = 0; clearPlayLog(); b.textContent = "ลบ"; toast("ลบข้อมูลการเล่นแล้ว", "Play log cleared");
+  });
   ["#quests", "#shelf", "#ducks", "#thanks", "#demo", "#unlock"].forEach((id) => $(id).addEventListener("pointerdown", (e) => { if (e.target === $(id)) show(id, false); }));
   $("#set-sound").addEventListener("change", (e) => { save.muted = !e.target.checked; persist(); applySettings(); });
   $("#set-music").addEventListener("change", (e) => { save.music = e.target.checked; persist(); applySettings(); });
@@ -2809,10 +2859,11 @@ function exposeHook() {
         peel: toClient(L.px, G.ov ? G.ov.y : L.peelY),
         oven: toClient(L.px, L.ovenBase - L.ovenC.mh * 0.5),
         customer: G.cust ? toClient(G.cust.x, G.cust.y - duckH(G.cust) * 0.7) : null,
-        mini: G.mini ? { ...toClient(G.mini.x, G.mini.y - L.miniH), h: L.miniH * G.s } : null,
+        mini: G.mini ? (() => { const R = miniCard(), p = toClient(R.x, R.y); return { ...p, w: R.s * G.s, h: R.s * G.s, mood: G.mini.mood, hidden: tutOn() }; })() : null,
       };
     },
     // QA helpers (the gesture test still plays through the UI; these only seed state)
+    playLog: () => playLog(),
     autoStep() { const S = SCENES[G.scene]; if (S && S.finish) S.finish(); },
     resetSave() { save = structuredClone(DEFAULT_SAVE); persist(); setCoins(); },
     seedCoins(n) { save.coins = n; persist(); setCoins(); },
