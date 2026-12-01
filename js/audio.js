@@ -5,6 +5,7 @@ export class Audio {
   constructor() {
     this.ctx = null;
     this.volume = 0.45;
+    this._chVol = 0.55; // fix1201 r2: cheese loop level (file is −23 LUFS; sits just under topping/correct cues)
     this.muted = false;
     this.musicOn = true;
     this._musicTimer = null;
@@ -48,6 +49,7 @@ export class Audio {
     }
     if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     if (this.musicOn) this.startMusic();
+    this._loadCheese();
   }
 
   applyVolume() {
@@ -110,8 +112,45 @@ export class Audio {
       o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.05);
     });
   }
-  /** cheese-A: one soft grater stroke ("rrr" = noise AM'd at ~136 Hz, band-passed) + a few shred tinkles. ≥90 ms apart. */
+  /** fix1201 r2: cheese = Nadda's pick C (t88u): a real grater recording (Freesound #515330 "Carrot on grater", freakmanson, CC0),
+   *  softened, as a seamless 2.62 s loop that plays while the finger drags and fades out ~0.16 s after the last move.
+   *  Same call sites as before (down + every move). Falls back to the old synth stroke until the file is decoded. */
+  async _loadCheese() {
+    if (this._cheeseBuf || this._cheeseLoading || !this.ctx) return;
+    this._cheeseLoading = true;
+    try { const r = await fetch("assets/sfx/cheese-C-loop.mp3"); const ab = await r.arrayBuffer(); this._cheeseBuf = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); }
+    catch (e) { this._cheeseBuf = null; }
+    this._cheeseLoading = false;
+  }
   cheeseA() {
+    if (!this.ctx) return;
+    const buf = this._cheeseBuf;
+    if (!buf) { this._loadCheese(); return this._cheeseSynth(); }
+    const c = this.ctx, t = c.currentTime;
+    if (!this._chSrc) {
+      const LOOP = 2.619138, ch = buf.getChannelData(0), lim = Math.min(ch.length, Math.round(0.08 * buf.sampleRate));
+      let lead = 0; while (lead < lim && Math.abs(ch[lead]) < 1e-4) lead++;
+      const ls = lead >= lim ? 0 : lead / buf.sampleRate;
+      const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+      if (buf.duration >= ls + LOOP - 0.002) { src.loopStart = ls; src.loopEnd = ls + LOOP; }
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(this._chVol, t + 0.04);
+      src.connect(g); g.connect(this.sfx);
+      // start at a random spot in the loop so repeated drags don't always begin on the same stroke
+      src.start(t, ls + Math.random() * LOOP);
+      this._chSrc = src; this._chGain = g;
+    }
+    clearTimeout(this._chStop);
+    this._chStop = setTimeout(() => this._cheeseStop(), 160);
+  }
+  _cheeseStop() {
+    const src = this._chSrc, g = this._chGain; this._chSrc = null; this._chGain = null;
+    if (!src || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0.0001, t + 0.12);
+    try { src.stop(t + 0.15); } catch (e) {}
+  }
+  /** old cheese-A synth stroke, kept only as the fallback while the recording loads */
+  _cheeseSynth() {
     if (!this._ok("cheeseA", 90)) return;
     const c = this.ctx, t = c.currentTime, r = this._var(0.04), d = 0.15;
     const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.playbackRate.value = 0.9 + Math.random() * 0.2;
