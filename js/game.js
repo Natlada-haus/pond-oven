@@ -1145,6 +1145,13 @@ SCENES.toppings = {
   finish() {
     if (G.scene !== "toppings") return;
     const st = G.pizza.topStats;
+    // review fix: the first "done" with off-recipe pieces still on is held back once with a clear hint (they cost points)
+    if (!G.memory && st.wrong > 0 && !G.pizza.offWarned) {
+      G.pizza.offWarned = true; audio.wrongA(); buzz([20, 40, 20]);
+      toast("ยังมีของนอกสูตรบนพิซซ่า แตะชิ้นที่มีวงแดงเพื่อเอาออก", "Off-recipe piece still on · tap it to remove", "warn");
+      const ch = document.querySelector("#o-chips"); if (ch) animIn(ch, "shake");
+      return;
+    }
     // v5: off-recipe pieces left on the pizza clearly cost points (−15 each on the toppings part) and are listed on the result
     G.pizza.scores.toppings = clamp(st.m / st.tot - (DF().extraPen ?? 0.07) * st.extra - 0.15 * st.wrong);
     if (G.memory) { G.memResult = memScore(); G.pizza.scores.toppings = clamp(0.5 * G.pizza.scores.toppings + 0.5 * G.memResult.acc / 100); show("#btn-peek", false); show("#mem-peek", false); }
@@ -1172,6 +1179,13 @@ SCENES.toppings = {
     pizzaRender(); drawPizzaAt(c, L.px, L.py);
     // trays
     const rec = G.order.need;
+    // review fix: off-recipe pieces still on the pizza get a pulsing coral ring (tap or drag them off)
+    if (!G.memory) {
+      const rr = G.pizza.topR * L.R * 1.25, pulse = reduced() ? 1 : 0.75 + 0.25 * Math.sin(G.t * 6);
+      c.save(); c.strokeStyle = PAL.deepCoral; c.lineWidth = 3; c.setLineDash([5, 4]); c.globalAlpha = pulse;
+      for (const t of G.pizza.toppings) if (!(t.type in rec)) { circ(c, L.px + t.x * L.R, L.py + t.y * L.R, rr); c.stroke(); }
+      c.restore();
+    }
     L.trays.forEach((t, i) => {
       const needed = t.type in rec && !G.memory;
       c.save(); c.translate(t.x, t.y);
@@ -1224,6 +1238,10 @@ SCENES.toppings = {
     G.held = null;
     const L = G.L, P = G.pizza;
     let x = h.x, y = h.y;
+    if (h.from === "pizza" && !h.moved && !G.memory && !(h.type in G.order.need)) { // review fix: a tap removes an off-recipe piece
+      burst("flour", x, y, 5, 60, { max: 0.5 }); audio.pop(0.7); this.prog();
+      toast("เอาออกแล้ว", "Removed", "warn"); return;
+    }
     if (h.from === "tray" && !h.moved) { // tap on tray: piece hops to a free spot
       const spot = freeSpot();
       x = L.px + spot.u * L.R; y = L.py + spot.v * L.R;
@@ -1248,7 +1266,7 @@ SCENES.toppings = {
       emit("x", px, py, { max: 0.8 }); audio.wrongA(); buzz([20, 40, 20]);
       const asked = G.order.reqs.find((r) => r.top === type || (r.type === "nospicy" && TOPPINGS[type].spicy));
       if (asked) toast(reqText(asked).th + "!", "The customer said no!", "warn");
-      else toast("ไม่อยู่ในสูตร ลากออกนะ", "Not in the recipe · drag it off", "warn");
+      else toast("ไม่อยู่ในสูตร แตะหรือลากออกนะ", "Not in the recipe · tap or drag it off", "warn");
       say(TOPPINGS[type].spicy && hasReq("nospicy") ? "spicy" : "oops", true);
       setTimeout(() => { const ch = document.querySelector("#o-chips"); if (ch) animIn(ch, "shake"); }, 0);
     } else {
