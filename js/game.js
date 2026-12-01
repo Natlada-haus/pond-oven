@@ -2025,10 +2025,12 @@ SCENES.dayend = {
     const bonus = Math.max(0, stars - prev) * 10; // star bonus only for NEW stars (never re-earned by retrying)
     save.days[D.n] = Math.max(prev, stars); save.best[D.n] = Math.max(save.best[D.n] || 0, total); save.coins += bonus;
     const firstClear = prev === 0 && stars >= 1;
+    // fix1201 r2: first clear of level 1 tops the level's coins up to at least 100, so a new player can buy one item (shop prices unchanged)
+    const gift = firstClear && D.n === 1 ? Math.max(20, 100 - (earned + bonus)) : 0; save.coins += gift;
     const page3 = PAGES.some((P) => [1, 2, 3, 4, 5].every((k) => save.days[(P.page - 1) * 5 + k] === 3));
     G.questDone = questEvent(quests(), "level", { key: d.id, stars, prevStars: prev, firstClear, index: D.n, royal: !!d.royal, page3 });
-    persist(); setCoins(bonus > 0);
-    G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear };
+    persist(); setCoins(bonus + gift > 0);
+    G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear, gift };
     $("#de-rib").innerHTML = `ผ่านด่าน ${D.n}!<small>Level ${D.n} · ${d.en}</small>`;
     if (stars === 0) $("#de-rib").innerHTML = `จบด่าน ${D.n}<small>Level ${D.n}</small>`;
     popStars($("#de-stars"), stars, 400, "dayend");
@@ -2044,7 +2046,7 @@ SCENES.dayend = {
       $("#de-tip").innerHTML = low && avg[low] < 0.9 ? `ขั้นที่ควรฝึก: <b>${PL[low][0]}</b><small>Step to practise: ${PL[low][1]}</small>` : "";
       show("#de-tip", !!(low && avg[low] < 0.9)); }
     $("#de-list").innerHTML = D.results.map((r) => `<div class="de-row"><img class="dc-face" src="${faceURL(r.cust)}" alt=""><span>พิซซ่า${RECIPES[r.recipe].th}</span><b>${r.total}</b><span class="dc-stars">${miniStars(r.stars)}</span></div>`).join("");
-    $("#de-coins").innerHTML = `<i class="coin"></i>+${earned}${bonus ? ` <span>โบนัสดาวใหม่ +${bonus}</span>` : ""}`;
+    $("#de-coins").innerHTML = `<i class="coin"></i>+${earned}${bonus ? ` <span>โบนัสดาวใหม่ +${bonus}</span>` : ""}${gift ? ` <span>ของขวัญด่านแรก +${gift}</span>` : ""}`;
     const opened = unlockedDay() > wasOpen && unlockedDay() <= DAY_COUNT ? unlockedDay() : 0;
     const nd = opened ? dayDef(opened) : null, gotRec = firstClear && d.unlocks;
     $("#de-new").innerHTML = (gotRec ? `<span><img src="${UI("seal-gold")}" alt="">ได้สูตรใหม่ในตำรา: ${RECIPES[d.unlocks].th}</span>` : "") +
