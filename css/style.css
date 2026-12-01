@@ -183,11 +183,24 @@ button.pill { cursor: default; }
 @keyframes badge { 0% { transform: rotate(8deg) scale(0); } 100% { transform: rotate(8deg) scale(1); } }
 .r-bottom { position: absolute; left: 10px; right: 10px; bottom: calc(var(--sb) + 70px); text-align: center; }
 .stars { display: flex; justify-content: center; gap: 6px; }
-.star { width: 44px; height: 44px; transform: scale(0); }
-.mstar { width: 16px; height: 16px; }
-.star.on { animation: starIn .4s cubic-bezier(.3,1.9,.5,1) forwards; }
-.star.dim { animation: starIn .3s ease-out forwards; opacity: .5; filter: grayscale(1) brightness(1.4); }
-@keyframes starIn { to { transform: scale(1); } }
+/* fix1201: hand-drawn sprite stars. .st0 = dim empty slot (same sprite, grey + low opacity), .st1 = lit star that pops
+   in with a back-out ease over a pale-gold ray burst (transform + opacity only) */
+.mstar { width: 16px; height: 16px; object-fit: contain; }
+.rs { position: relative; display: block; width: 44px; height: 44px; flex: none; }
+.rs img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+.rs .st0 { filter: grayscale(1) sepia(.3) brightness(1.12); opacity: .4; animation: slotIn .3s ease-out both; }
+@keyframes slotIn { from { opacity: 0; } to { opacity: .4; } }
+.rs .st1 { opacity: 0; transform: scale(0); }
+.rs.on .st1 { animation: starPop .42s cubic-bezier(.34,1.56,.64,1) forwards; }
+@keyframes starPop { 0% { opacity: 1; transform: scale(0) rotate(-14deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+.rs .ray { position: absolute; left: -34%; top: -34%; width: 168%; height: 168%; border-radius: 50%; opacity: 0; pointer-events: none;
+  background: repeating-conic-gradient(from 4deg, rgba(238,184,72,.95) 0deg 8deg, rgba(246,208,120,.5) 10deg, rgba(246,208,120,0) 12deg 22.5deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 28%, #000 36% 58%, transparent 71%); mask: radial-gradient(circle, transparent 0 28%, #000 36% 58%, transparent 71%); }
+.rs.on .ray { animation: rayBurst .42s ease-out forwards; }
+@keyframes rayBurst { 0% { opacity: 0; transform: scale(.4) rotate(0); } 25% { opacity: .95; } 100% { opacity: 0; transform: scale(1.3) rotate(10deg); } }
+.fly-coin { position: absolute; left: 0; top: 0; width: 22px; height: 22px; z-index: 60; pointer-events: none; will-change: transform; }
+body.rm .rs .ray { display: none; }
+body.rm .rs.on .st1 { animation: fadeIn .25s ease-out forwards !important; transform: none; }
 .r-score { font-weight: 700; font-size: 17px; margin: 0 0 3px; line-height: 1.5; display: flex; justify-content: center; align-items: center; gap: 10px; }
 .r-score b { font-size: 26px; }
 .r-c { display: inline-flex; align-items: center; gap: 4px; background: var(--grain), var(--cream); border: 2px solid var(--line); border-radius: 16px; padding: 0 10px 0 3px; font-size: 17px; }
@@ -293,7 +306,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 /* ── v5: day end ── */
 .de-card { position: absolute; left: 18px; right: 18px; top: calc(var(--st) + 92px); padding: 32px 14px 12px; text-align: center; }
 .de-stars { margin-bottom: 2px; }
-.de-stars .star { width: 54px; height: 54px; }
+.de-stars .rs { width: 54px; height: 54px; }
 .de-total { font-size: 17px; font-weight: 700; line-height: 1.5; }
 .de-total b { font-size: 28px; }
 .de-line { font-size: 15px; line-height: 1.55; margin: 6px 0; background: #FFFBF1; border: 2px dashed rgba(107,62,42,.35); border-radius: 14px; padding: 5px 10px; text-align: left; }
@@ -530,7 +543,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 #de-stamp { position: absolute; right: -8px; top: -30px; width: 96px; height: 96px; transform: rotate(-8deg); pointer-events: none; }
 #de-stamp .seal { width: 96px; height: 96px; object-fit: contain; }
 #de-stamp .ss { position: absolute; left: 0; right: 0; top: 36px; display: flex; justify-content: center; gap: 1px; }
-#de-stamp .ss img { width: 22px; height: 22px; }
+#de-stamp .ss img { width: 22px; height: 22px; mix-blend-mode: multiply; } /* fix1201: pressed red ink on the wax, no pale fringe */
 #de-stamp .ss img.off { opacity: .25; filter: grayscale(1); }
 #de-stamp.drop { animation: stamp .42s cubic-bezier(.2,.9,.3,1.3); }
 @keyframes stamp { 0% { transform: scale(1.7) rotate(-8deg); opacity: 0; } 70% { transform: scale(.95) rotate(-8deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); } }

@@ -220,15 +220,16 @@ export class Audio {
     this._tone({ type: "sine", f0: 1975.5, dur: 0.9, vol: 0.09, delay: 0.002 });
     this._tone({ type: "sine", f0: 2637, dur: 0.5, vol: 0.04 });
   }
+  // fix1201: one "tink" per coin as it lands, pitch rising a whole tone per coin (called at landing time, no delay)
   coin(i = 0) {
-    if (!this._ok("coin" + (i % 4), 40)) return;
-    const d = i * 0.07;
-    this._tone({ type: "triangle", f0: 988, dur: 0.08, vol: 0.12, delay: d });
-    this._tone({ type: "triangle", f0: 1319, dur: 0.22, vol: 0.12, delay: d + 0.07 });
+    if (!this._ok("coin", 40)) return;
+    const p = Math.pow(2, Math.min(i, 9) * 2 / 12);
+    this._tone({ type: "triangle", f0: 988 * p, dur: 0.07, vol: 0.11 });
+    this._tone({ type: "triangle", f0: 1319 * p, dur: 0.2, vol: 0.11, delay: 0.06 });
   }
   star(i = 0) {
     if (!this._ok("star" + i)) return;
-    const notes = [784, 988, 1175];
+    const notes = [1047, 1319, 1568]; // fix1201: C6 E6 G6 (rising per star)
     this._tone({ type: "triangle", f0: notes[i % 3], dur: 0.35, vol: 0.16 });
     this._tone({ type: "sine", f0: notes[i % 3] * 2, dur: 0.25, vol: 0.05 });
   }

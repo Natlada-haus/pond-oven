@@ -508,7 +508,58 @@ function say(kind, force = false) {
   if (m) { m.mood = kind === "good" ? "happy" : kind === "oops" || kind === "spicy" ? "meh" : "neutral"; m.moodT = 1.8; quackDuck(m, kind === "good"); if (kind === "good") m.hop = 0.45; }
 }
 
-const starSVG = (on, cls = "star") => `<svg class="${cls}" viewBox="0 0 48 48"><path d="M24 4l6 13 14 1.5-10.5 9.5 3 14L24 35l-12.5 7 3-14L4 18.5 18 17z" fill="${on ? "#F2C45A" : "#E9D9BF"}" stroke="#6B3E2A" stroke-width="3" stroke-linejoin="round"/><path d="M17 19l4-1" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/></svg>`;
+// fix1201: every star in the UI is a hand-drawn sprite (no vector / glyph stars). Small = ui-star / ui-star0 (map kit),
+// big = fx/star with a dimmed copy underneath as the empty slot.
+const miniStars = (n) => [0, 1, 2].map((k) => `<img class="mstar" src="${imgURL(k < n ? "ui/ui-star" : "ui/ui-star0")}" alt="">`).join("");
+const STAR_STEP = 280; // ms between stars (effects board row 5)
+// big stars that pop in one by one with a ray burst + rising C–E–G; returns the ms when the last star has landed
+function popStars(box, n, t0, scene) {
+  const src = imgURL("fx/star");
+  box.innerHTML = [0, 1, 2].map((i) => `<span class="rs${i < n ? " got" : ""}"><img class="st0" src="${src}" alt=""><i class="ray"></i><img class="st1" src="${src}" alt=""></span>`).join("");
+  [...box.querySelectorAll(".rs.got")].forEach((el, i) => setTimeout(() => {
+    if (G.scene !== scene) return;
+    el.classList.add("on"); audio.star(i); buzz(10);
+    if (!reduced()) { const p = domXY(el); fx("twinkle", p.x, p.y, { n: 2, sp: 70 }); }
+  }, t0 + i * STAR_STEP));
+  return t0 + Math.max(0, n - 1) * STAR_STEP + 420;
+}
+// coins fly (DOM sprites, so they stay above the result card) from the "+N" chip to the HUD coin plaque, 500 ms each,
+// 90 ms apart, ≤ 8; the counter ticks from the old to the new total over 900 ms. save.coins was already paid in serve.
+function flyCoins(fromEl, pay, t0) {
+  const to = save.coins, from = to - pay, num = $("#coin-n");
+  if (!(pay > 0)) { setCoins(); return; }
+  num.textContent = from;
+  setTimeout(() => {
+    if (G.scene !== "result") { setCoins(); return; }
+    const S = domXY(fromEl), T = plaqueXY(), k = Math.min(8, Math.max(2, Math.round(pay / 4)));
+    if (!reduced()) for (let i = 0; i < k; i++) setTimeout(() => flyCoin(S, T, i), i * 90);
+    const start = performance.now() + (reduced() ? 0 : 100);
+    const tick = (now) => {
+      const q = clamp((now - start) / 900), v = Math.round(from + (to - from) * q);
+      if (G.scene !== "result" || q >= 1) { setCoins(true); return; }
+      num.textContent = v; requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, t0);
+}
+function flyCoin(S, T, i) {
+  if (G.scene !== "result") return;
+  const im = document.createElement("img"); im.className = "fly-coin"; im.src = imgURL("fx/coin"); im.alt = "";
+  stageEl.appendChild(im);
+  const sx = S.x + (Math.random() - 0.5) * 24, sy = S.y + (Math.random() - 0.5) * 8, arc = 60 + Math.random() * 40, t0 = performance.now();
+  const step = (now) => {
+    const k = clamp((now - t0) / 500), e = easeInOutCubic(k);
+    const x = lerp(sx, T.x, e), y = lerp(sy, T.y, e) - Math.sin(e * Math.PI) * arc, sc = 1 - 0.3 * e;
+    im.style.transform = `translate(${(x - 11).toFixed(1)}px,${(y - 11).toFixed(1)}px) scale(${sc.toFixed(3)})`;
+    if (k < 1 && G.scene === "result") requestAnimationFrame(step);
+    else { im.remove(); if (k >= 1) { audio.coin(i); if (i === 0) animIn($("#coins"), "bump"); } }
+  };
+  requestAnimationFrame(step);
+}
+// slow pastel confetti: 26 pieces drifting down over ~2.4 s (skipped with reduced motion inside fx)
+function slowConfetti(scene) {
+  for (let i = 0; i < 26; i++) fx("conf", 16 + Math.random() * 358, G.st + 60 + Math.random() * (G.H * 0.5), { slow: true, delay: i * 0.04 });
+}
 
 // ── buttons: squash/overshoot + click sound ─────────────────
 function wireBtn(id, fn) {
@@ -1620,11 +1671,7 @@ SCENES.serve = {
         burst("heart", d.x, d.y - duckH(d) * 0.85, 7, 130, { max: 1.6, size: 1.3, g: -60, drag: 1.5 });
       } else if (s.tier === "neutral") { quackDuck(d, true); d.sqv -= 1.2; buzz(12); }
       else { quackDuck(d, false); buzz(15); }
-      const T = plaqueXY();
-      for (let i = 0; i < Math.min(10, Math.round(s.pay / 3)); i++) {
-        setTimeout(() => { fx("coin", SERVE_PLATE_X, L.counterY - 10, { tx: T.x, ty: T.y }); audio.coin(i); }, i * 90);
-      }
-      setTimeout(() => setCoins(true), 900);
+      // fix1201: the coins now arc to the counter on the result screen (flyCoins), after the stars
     }
     if (G.reacted && s.tier === "happy" && Math.random() < dt * 3) emit("heart", d.x + (Math.random() - 0.5) * 80, d.y - duckH(d) * 0.9, { vy: -50, vx: (Math.random() - 0.5) * 30, max: 1.4, size: 0.9 });
     if (Math.random() < dt * 4) emit("steam", SERVE_PLATE_X + (Math.random() - 0.5) * 50, L.counterY - 8, { vy: -40, max: 1.2, size: 0.8 });
@@ -1676,11 +1723,13 @@ SCENES.result = {
     $("#r-name").innerHTML = `พิซซ่า${rec.th}<small>${rec.en}</small>`;
     $("#r-xp").textContent = `ถาด ${G.day.i + 1}/${G.day.orders.length}`;
     animIn($(".r-bubble")); animIn($("#r-xp"));
-    $("#r-stars").innerHTML = [0, 1, 2].map((i) => starSVG(i < s.stars)).join("");
-    [...document.querySelectorAll("#r-stars .star")].forEach((el, i) => setTimeout(() => { el.classList.add(i < s.stars ? "on" : "dim"); if (i < s.stars) { audio.star(i); buzz(10); } }, 500 + i * 260));
+    // fix1201 (effects board row 5): stars every 280 ms with a ray burst + C–E–G, short fanfare after the last star,
+    // then the coins arc from the "+N" chip to the plaque while the counter ticks up; slow pastel confetti for ≥ 1 star
+    const starsEnd = popStars($("#r-stars"), s.stars, 500, "result");
     $("#r-score").innerHTML = `คะแนน <b>${s.total}</b>/100 <span class="r-c"><i class="coin"></i>+${s.pay}</span>${s.paidBefore ? `<small class="r-paid">ได้เหรียญตามรอบที่ดีที่สุด</small>` : ""}`;
-    [...document.querySelectorAll("#r-stars .star")].forEach((el, i) => setTimeout(() => { if (i < s.stars && G.scene === "result") { const p = domXY(el); fx("star", p.x, p.y, { n: 3, sp: 90, size: 0.9 }); fx("twinkle", p.x, p.y, { n: 2, sp: 60 }); } }, 520 + i * 260));
-    if (s.stars >= 2 && s.tier === "happy") setTimeout(() => { if (G.scene === "result") fx("conf", 195, G.st + 150, { n: 18, sp: 0, stagger: 0.04 }); }, 900);
+    setTimeout(() => { if (G.scene === "result") audio.fanfare(s.stars >= 1 && s.total >= 60); }, s.stars ? starsEnd - 200 : 500);
+    flyCoins($("#r-score .r-c"), s.pay, starsEnd - 120);
+    if (s.stars >= 1) setTimeout(() => { if (G.scene === "result") slowConfetti(); }, 700);
     const lab = { dough: "แป้ง", sauce: "ซอส", cheese: "ชีส", toppings: "ท็อปปิ้ง", bake: "อบ", slice: "หั่น" };
     let html = Object.keys(WEIGHTS).map((k) => `<span>${lab[k]} <b>${Math.round(s.parts[k] * 100)}</b></span>`).join("");
     const extra = [];
@@ -1703,7 +1752,6 @@ SCENES.result = {
     layoutResult(); requestAnimationFrame(layoutResult);
     snapShare();
     G.resPop = 0;
-    audio.fanfare(s.total >= 60);
     setTimeout(() => { if (G.scene === "result") quackDuck(G.cust, s.tier === "happy"); }, 300);
   },
   update(dt) {
@@ -1906,7 +1954,7 @@ function openIntro(n) {
   $("#in-title").innerHTML = `${d.th}<small>${d.en}</small>`;
   $("#in-story").innerHTML = `<b>เชฟปัง:</b> “${d.story[0]}”<small>${d.story[1]}</small>`;
   $("#in-goal").innerHTML = `เป้าหมาย: เสิร์ฟ ${d.orders} ถาด<small>Goal: serve ${d.orders} pizzas${d.time ? ` · bonus coins under ${Math.round(d.time * (1 + getPerk("patience")))}s (optional)` : ""}</small>`;
-  $("#in-stars").innerHTML = tot.map((v, i) => `<span>${[0, 1, 2].map((k) => starSVG(k <= i, "mstar")).join("")}<b>${v}</b></span>`).join("");
+  $("#in-stars").innerHTML = tot.map((v, i) => `<span>${miniStars(i + 1)}<b>${v}</b></span>`).join("");
   const nw = [];
   if (d.intro) nw.push(`<span><img class="dc-face" src="${faceURL(d.intro)}" alt="">ลูกค้าใหม่ ${CUSTOMERS[d.intro].th}</span>`);
   const newTops = prev ? d.tops.filter((t) => !prev.tops.includes(t)) : [];
@@ -1944,8 +1992,7 @@ SCENES.dayend = {
     G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear };
     $("#de-rib").innerHTML = `ผ่านด่าน ${D.n}!<small>Level ${D.n} · ${d.en}</small>`;
     if (stars === 0) $("#de-rib").innerHTML = `จบด่าน ${D.n}<small>Level ${D.n}</small>`;
-    $("#de-stars").innerHTML = [0, 1, 2].map((i) => starSVG(i < stars)).join("");
-    [...document.querySelectorAll("#de-stars .star")].forEach((el, i) => setTimeout(() => { el.classList.add(i < stars ? "on" : "dim"); if (i < stars) audio.star(i); }, 400 + i * 260));
+    popStars($("#de-stars"), stars, 400, "dayend");
     $("#de-total").innerHTML = `คะแนนรวม <b>${total}</b><small>1 ดาว ${tot[0]} · 2 ดาว ${tot[1]} · 3 ดาว ${tot[2]}</small>`;
     const lines = [["ไม่เป็นไรนะ ลองอีกครั้งกัน เชฟเชื่อว่าทำได้!", "That's okay, let's try again!"], ["ผ่านแล้ว! ด่านต่อไปเปิดแล้วนะ", "Cleared! The next level is open."],
       ["เก่งมาก! ลองเก็บ 3 ดาวไหม", "Great! Try for 3 stars?"], ["สุดยอดเลยเชฟ! ลูกค้าติดใจทุกคน", "Amazing! Every customer loved it."]];
@@ -1957,7 +2004,7 @@ SCENES.dayend = {
       const low = Object.keys(avg).sort((x, y) => avg[x] - avg[y])[0];
       $("#de-tip").innerHTML = low && avg[low] < 0.9 ? `ขั้นที่ควรฝึก: <b>${PL[low][0]}</b><small>Step to practise: ${PL[low][1]}</small>` : "";
       show("#de-tip", !!(low && avg[low] < 0.9)); }
-    $("#de-list").innerHTML = D.results.map((r) => `<div class="de-row"><img class="dc-face" src="${faceURL(r.cust)}" alt=""><span>พิซซ่า${RECIPES[r.recipe].th}</span><b>${r.total}</b><span class="dc-stars">${[0, 1, 2].map((i) => starSVG(i < r.stars, "mstar")).join("")}</span></div>`).join("");
+    $("#de-list").innerHTML = D.results.map((r) => `<div class="de-row"><img class="dc-face" src="${faceURL(r.cust)}" alt=""><span>พิซซ่า${RECIPES[r.recipe].th}</span><b>${r.total}</b><span class="dc-stars">${miniStars(r.stars)}</span></div>`).join("");
     $("#de-coins").innerHTML = `<i class="coin"></i>+${earned}${bonus ? ` <span>โบนัสดาวใหม่ +${bonus}</span>` : ""}`;
     const opened = unlockedDay() > wasOpen && unlockedDay() <= DAY_COUNT ? unlockedDay() : 0;
     const nd = opened ? dayDef(opened) : null, gotRec = firstClear && d.unlocks;
@@ -1978,7 +2025,7 @@ SCENES.dayend = {
     if (firstClear) G.cbAnim = { n: D.n };
     if (firstClear && d.royal && !save.unlockSeen) G.pendingUnlock = true;
     audio.fanfare(stars >= 1);
-    if (stars >= 2) setTimeout(() => { if (G.scene === "dayend") fx("conf", 195, G.st + 140, { n: 16, sp: 0, stagger: 0.05 }); }, 1300);
+    if (stars >= 1) setTimeout(() => { if (G.scene === "dayend") slowConfetti(); }, 1300);
     G.chef = makeDuck(CHEF, 330, G.H + 80, 1); G.cust = null; G.mini = null;
   },
   update(dt) { updateDuck(G.chef, dt); if (Math.random() < dt * 1.5) fx("sparkle", Math.random() * 390, G.st + 40 + Math.random() * 200, { sp: 10 }); },
