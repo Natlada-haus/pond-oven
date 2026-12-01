@@ -1325,7 +1325,8 @@ SCENES.oven = {
       if (Math.random() < dt * 9) audio.crackle();
       if (prev < Z.lo && P.bake >= Z.lo) { audio.plink(1.5); buzz(12); toast(hasReq("crisp") ? "อีกนิดให้กรอบ…" : "ตอนนี้แหละ!", hasReq("crisp") ? "A bit more for crispy…" : "Now!"); }
       if (hasReq("crisp") && prev < Z.clo && P.bake >= Z.clo) { audio.plinkCrisp(); buzz(12); toast("กรอบแล้ว เอาออก!", "Crispy now!"); }
-      if (prev < Z.hi && P.bake >= Z.hi) { audio.warnTick(1); audio.error(); toast("รีบเอาออก!", "Take it out!", "warn"); }
+      if (prev < Z.hi && P.bake >= Z.hi) { audio.warnTick(1); audio.error(); toast("ใกล้ไหม้แล้ว! รีบเอาออก", "Almost burnt · take it out!", "warn"); } // review: clear pre-burn warning (+ gauge label / hot button below)
+      $("#btn-pull").classList.toggle("hot", P.bake >= Z.hi && P.bake < BAKE.burnt);
       if (prev < BAKE.burnt - 0.05 && P.bake >= BAKE.burnt - 0.05) { audio.warnTick(2); buzz(8); } // loop r2: nearly burnt
       if (P.bake > 0.55 && Math.random() < dt * 3) fx("steam", L.px + (Math.random() - 0.5) * 120, mouthY - 30, { size: 0.9 });
       if (P.bake > BAKE.burnt && Math.random() < dt * 8) emit("smoke", L.px + (Math.random() - 0.5) * 100, mouthY - 40, { vy: -50, vx: (Math.random() - 0.5) * 30, max: 1.6, size: 1 });
@@ -1340,6 +1341,9 @@ SCENES.oven = {
   },
   pull() {
     const ov = G.ov, P = G.pizza, Z = bakeZone(); if (ov.phase !== "bake") return;
+    // review fix: a clearly-too-early tap (still raw) no longer ends the bake — the button stays, with a hint
+    if (P.bake < Z.lo - 0.15) { audio.pop(0.8); buzz(8); toast("ยังดิบอยู่ รออีกนิดนะ", "Still raw · wait for the green", "warn"); animIn($("#btn-pull"), "pop"); return; }
+    $("#btn-pull").classList.remove("hot");
     ov.phase = "out"; ov.outT = 0; audio.fireStop(); audio.whoosh(); show("#btn-pull", false);
     const b = P.bake;
     const s = bakeScoreF(b, Z, DF());
@@ -1461,6 +1465,15 @@ function drawGauge(c) {
   c.beginPath(); c.moveTo(nx, y - h / 2 + 2); c.lineTo(nx - 9, y - h / 2 - 14); c.lineTo(nx + 9, y - h / 2 - 14); c.closePath(); c.fill();
   c.fillStyle = PAL.cream; c.strokeStyle = PAL.outline; c.lineWidth = 2.5;
   rr(c, nx - 3, y - h / 2 - 2, 6, h + 4, 3); c.fill(); c.stroke();
+  // review: pre-burn cue — the orange band pulses coral with a «ใกล้ไหม้!» tag above it
+  if (G.ov && G.ov.phase === "bake" && P.bake > Z.hi && P.bake < BAKE.burnt) {
+    const a = reduced() ? 0.9 : 0.55 + 0.4 * Math.abs(Math.sin(G.t * 9)), ax = bx(Z.hi), bx2 = bx(BAKE.burnt);
+    c.strokeStyle = `rgba(200,67,47,${a})`; c.lineWidth = 4; rr(c, ax - 4, y - h / 2 - 5, bx2 - ax + 8, h + 10, 10); c.stroke();
+    c.font = '600 15px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.textBaseline = "alphabetic";
+    const mx = Math.min(x1 - 40, (ax + bx2) / 2), tw = c.measureText("ใกล้ไหม้!").width + 18;
+    c.fillStyle = PAL.deepCoral; rr(c, mx - tw / 2, y - h / 2 - 40, tw, 24, 12); c.fill();
+    c.fillStyle = "#FFF6E6"; c.fillText("ใกล้ไหม้!", mx, y - h / 2 - 22);
+  }
   const inPerfect = P.bake >= Z.lo && P.bake <= Z.hi;
   if (inPerfect) { c.strokeStyle = `rgba(92,194,169,${0.5 + Math.sin(G.t * 12) * 0.4})`; c.lineWidth = 4; rr(c, x0 - 10, y - h / 2 - 10, x1 - x0 + 20, h + 20, 18); c.stroke(); }
   c.restore();
