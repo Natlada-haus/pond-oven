@@ -1041,7 +1041,7 @@ SCENES.cheese = {
       c.restore();
     }
     const at = G.ptr || (P.cheeseAmt === 0 ? { x: L.px + Math.sin(G.t * 2) * L.R * 0.5, y: L.py - 10, hint: true } : null);
-    if (at) drawCheeseBlock(c, at.x, at.y - 40, at.hint ? 0.6 : 1);
+    if (at) drawCheeseBlock(c, at.x, at.y - 40, at.hint ? 0.88 : 1);
   },
   down(p) { G.ptr = { ...p, t0: G.t }; G.emitT = 0.03; buzz(5); audio.cheeseA(); },
   move(p) { if (G.ptr) { if (Math.hypot(p.x - G.ptr.x, p.y - G.ptr.y) > 1.5) audio.cheeseA(); G.ptr.x = p.x; G.ptr.y = p.y; } }, // one grater stroke per ≥90 ms of movement
@@ -1056,7 +1056,7 @@ function drawCheeseBlock(c, x, y, a) {
   const im = IMG["cheese-bowl"];
   c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(-0.15 + Math.sin(G.t * 20) * (G.ptr ? 0.05 : 0));
   if (im) {
-    const w = 70, h = w * im.height / im.width;
+    const w = 80, h = w * im.height / im.width;
     c.fillStyle = "rgba(90,40,20,.22)"; ell(c, 2, h * 0.36, w * 0.42, 8); c.fill();
     c.imageSmoothingQuality = "high";
     c.drawImage(im, -w / 2, -h / 2, w, h);
@@ -2270,7 +2270,7 @@ function drawTut(c) {
     c.save(); c.globalAlpha = 0.6 * a; c.strokeStyle = "#fff"; c.lineWidth = 4; c.setLineDash([8, 7]); c.beginPath(); c.moveTo(L.px - Math.cos(an) * L.R * 1.15, L.py - Math.sin(an) * L.R * 1.15); c.lineTo(p.x, p.y); c.stroke(); c.restore(); }
   if (!p) return;
   drawHand(c, p.x, p.y, a, press);
-  if (label) { c.save(); c.font = '700 17px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.lineWidth = 5; c.strokeStyle = "#FFF3DC"; c.fillStyle = PAL.mint; c.strokeText(label, p.x, p.y - 22); c.fillText(label, p.x, p.y - 22); c.restore(); }
+  if (label) { c.save(); c.font = '600 17px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.lineWidth = 5; c.strokeStyle = "#FFF3DC"; c.fillStyle = PAL.mint; c.strokeText(label, p.x, p.y - 22); c.fillText(label, p.x, p.y - 22); c.restore(); }
 }
 
 // ── v5b: Chef Pang's opening line on the title (speech bubble + gentle quack, Thai first) ──
