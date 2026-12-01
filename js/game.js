@@ -567,6 +567,7 @@ const ALL_UI = ["#title-ui", "#hud", "#order", "#instr", "#bottom", "#tray-label
 const STEP_SCENES = ["dough", "sauce", "cheese", "toppings", "oven", "slice"];
 
 function enterScene(name) {
+  G.prevScene = G.scene; // fix1201: the cookbook re-opens on the current level's page unless we come back from the shop
   G.scene = name; G.sceneT = 0; G.ptr = null;
   ALL_UI.forEach((id) => show(id, false));
   (UI_SETS[name] || []).forEach((id) => show(id, true));
@@ -1779,20 +1780,24 @@ function renderCookbook(anim) {
     <span class="ink" style="font-size:${(11 * k).toFixed(1)}px">เล่ม 1 · หมู่บ้านเป็ด · <img src="${UI("ui-star")}" alt=""> ${levelStars()}/60 · ดูชั้นตำรา</span></button>`;
   for (let i = 0; i < 5; i++) {
     const n = firstN + i, L = LV(n), z = ZONES[i], x = Lt.left + (z.node[0] / 1024) * Lt.pw, y = Lt.pageTop + (z.node[1] / 1536) * Lt.ph;
-    const stt = levelState(n), stars = save.days[n] || 0, duck = L.intro || L.cust[0];
+    const stt = levelState(n), stars = save.days[n] || 0;
     let nh = `<button class="node ${stt}" data-n="${n}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;--k:${Math.max(0.92 * k, 45 / (46 * G.s)).toFixed(3)}"><span class="nn">${n}</span>`;
     if (stt !== "cur") [[-30, -12], [-6, -38], [18, -12]].forEach(([dx, dy], j) => { nh += `<img class="st" src="${UI(j < stars ? "ui-star" : "ui-star0")}" style="left:${23 + dx - 8}px;top:${23 + dy - 8}px" alt="">`; });
-    nh += `<img class="badge" src="${faceURL(duck)}" alt="">`;
     if (stt === "todo") nh += `<img class="lk" src="${UI("ui-lock")}" alt="">`;
+    if (stt === "cur") nh += `<span class="ring" aria-hidden="true"></span>`;
     if (stt === "cur") nh += `<img class="spk s1" src="${UI("sparkle")}" alt=""><img class="spk s2" src="${UI("twinkle")}" alt=""><img class="spk s3" src="${UI("sparkle")}" alt="">`;
     if (L.royal) nh += `<img class="royal-seal" src="${UI("seal-gold")}" alt="">`;
     nh += `<span class="nm lab ink">${L.th}</span></button>`;
     h += nh;
   }
-  // page-corner tabs
-  const tabY = Lt.bannerTop - 26;
-  h += `<button class="cb-tab l${page === 1 ? " off" : ""}" id="cb-prev" style="top:${tabY}px" aria-label="previous page"><img src="${UI("ui-tabL")}" alt=""></button>
-    <button class="cb-tab r${page === 4 ? " off" : ""}" id="cb-next" style="top:${tabY}px" aria-label="next page"><img src="${UI("ui-tabR")}" alt=""></button>`;
+  // fix1201: "you are here" marker (Chef Pang's head + paper label + bobbing ink pointer), placed beside the node after layout
+  const curN = levelState(cur) === "cur" ? cur : 0, curPage = curN ? LV(curN).page : 0;
+  if (curN && curPage === page) h += `<div class="here" id="cb-here" aria-hidden="true"><svg class="hp" viewBox="0 0 22 16" width="18" height="13"><path d="M20 8.4 C14 7.6 9 8.2 3.2 8.1 M8.4 2.6 C6.6 4.6 4.6 6.6 2.6 8.1 C4.7 9.6 6.8 11.4 8.6 13.4" fill="none" stroke="#5b2a17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="hc"><img src="${imgURL("chef")}" alt=""></span><span class="hl lab"><b class="ink">เล่นอยู่ตรงนี้</b></span></div>`;
+  // page-corner tabs (fix1201: a dot + hint on the tab that leads to the page with the current level)
+  const tabY = Lt.bannerTop - 26, toCur = curPage && curPage !== page ? (curPage > page ? "r" : "l") : "";
+  h += `<button class="cb-tab l${page === 1 ? " off" : ""}${toCur === "l" ? " has-cur" : ""}" id="cb-prev" style="top:${tabY}px" aria-label="previous page"><img src="${UI("ui-tabL")}" alt="">${toCur === "l" ? `<i class="tab-dot"></i>` : ""}</button>
+    <button class="cb-tab r${page === 4 ? " off" : ""}${toCur === "r" ? " has-cur" : ""}" id="cb-next" style="top:${tabY}px" aria-label="next page"><img src="${UI("ui-tabR")}" alt="">${toCur === "r" ? `<i class="tab-dot"></i>` : ""}</button>`;
+  if (toCur) h += `<span class="tab-hint lab ${toCur}" style="top:${tabY + 9}px"><b class="ink">${toCur === "r" ? "ด่านที่เล่นอยู่ →" : "← ด่านที่เล่นอยู่"}</b></span>`;
   // recipe banner B
   const B = Lt.bannerTop, rec = RECIPES[P.recipe], unlockedRec = save.days[page * 5] >= 1;
   h += `<div class="bn-strip" style="top:${B + 56}px"></div>
@@ -1809,7 +1814,7 @@ function renderCookbook(anim) {
   // tile bar (icon set C)
   const tile = (id, img, th, en, hot) => `<button class="tile${hot ? " hot" : ""}" id="${id}"><img src="${UI(img)}" alt=""><b>${th}</b><small>${en}</small>${id === "t-daily" ? questBadge() : ""}</button>`;
   h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "วันนี้ · Daily", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดเป็ด", "Duck friends")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
-  h += `<div class="cb-foot" style="top:${Lt.tilesTop + 92}px">หน้า ${page} จาก 4 · ด่าน ${firstN}–${firstN + 4} จาก 20</div>`;
+  h += `<div class="cb-foot" style="top:${Lt.tilesTop + 92}px">${curN ? `ด่านที่เล่นอยู่: ด่าน ${curN} · ${LV(curN).th}` : "ผ่านครบทุกด่านแล้ว"} · หน้า ${page}/4</div>`;
   el.innerHTML = h;
   // page art
   const cvEl = $("#cb-cv"), dpr = Math.min(G.dpr, 2.5);
@@ -1818,6 +1823,7 @@ function renderCookbook(anim) {
   const now = composite(pageStates(page));
   if (anim && LV(anim.n).page === page) cbAnimate(g, cvEl, anim, now, Lt);
   else g.drawImage(now, 0, 0, cvEl.width, cvEl.height);
+  placeHere();
   // wiring
   el.querySelectorAll(".node").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const n = +b.dataset.n; audio.tap(); buzz(6); tapRipple(e);
     if (n > unlockedDay()) { toast("ผ่านด่านก่อนหน้าก่อนนะ", "Clear the level before first", "warn"); animIn(b, "shake"); return; }
@@ -1828,6 +1834,32 @@ function renderCookbook(anim) {
   W("#cb-head", () => openShelf());
   W("#cb-prev", () => { if (G.cbPage > 1) { G.cbPage--; audio.whoosh(); renderCookbook(); } });
   W("#cb-next", () => { if (G.cbPage < 4) { G.cbPage++; audio.whoosh(); renderCookbook(); } });
+}
+// fix1201: put the "you are here" marker beside the current node on the side with the most room: try right / left at a
+// few heights and keep the first spot that stays inside the page and touches no other node, star, lock, name, tab or head.
+function placeHere() {
+  const m = $("#cb-here"); if (!m) return;
+  const node = $("#cookbook .node.cur"); if (!node) { m.remove(); return; }
+  const el = $("#cookbook"), base = el.getBoundingClientRect(), sc = G.s || 1;
+  const R = (e) => { const b = e.getBoundingClientRect(); return { x: (b.left - base.left) / sc, y: (b.top - base.top) / sc, w: b.width / sc, h: b.height / sc }; };
+  const page = R($(".cb-page")), nr = R(node);
+  const obs = [];
+  el.querySelectorAll(".node").forEach((n) => { if (n !== node) obs.push(R(n)); n.querySelectorAll(".st,.lk,.royal-seal,.nm").forEach((c) => obs.push(R(c))); });
+  el.querySelectorAll("#cb-head,.cb-tab,.tab-hint,.bn-ribbon,.tiles").forEach((c) => obs.push(R(c)));
+  const hit = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  m.classList.remove("left"); const mw = m.offsetWidth, mh = m.offsetHeight;
+  const cy = nr.y + nr.h / 2, inset = 8, padL = 20; // the red bookmark ribbon covers the page's left edge
+  let best = null;
+  for (const dy of [0, -14, 14, -26, 26]) for (const side of ["right", "left"]) {
+    const x = side === "right" ? nr.x + nr.w + 6 : nr.x - 6 - mw, y = cy - mh / 2 + dy, box = { x, y, w: mw, h: mh };
+    const out = Math.max(0, page.x + padL - x) + Math.max(0, x + mw - (page.x + page.w - inset)) + Math.max(0, page.y + inset - y) + Math.max(0, y + mh - (page.y + page.h - inset));
+    const cost = obs.reduce((a, o) => a + hit(box, o), 0) + out * 40;
+    if (!best || cost < best.cost) best = { cost, x, y, side };
+    if (cost === 0) break;
+  }
+  m.style.left = best.x.toFixed(1) + "px"; m.style.top = best.y.toFixed(1) + "px";
+  m.classList.toggle("left", best.side === "left");
+  G.hereFit = { side: best.side, cost: Math.round(best.cost) };
 }
 // first clear: the zone fills from the old tier to the new one in a widening circle from its node (~0.8 s)
 function cbAnimate(g, cvEl, anim, now, Lt) {
@@ -1853,7 +1885,9 @@ SCENES.cookbook = {
   enter() {
     const img = IMG["book/b01-page"];
     prepareTiers(img, ZONES, ZONE_RECT);
-    if (!G.cbPage) G.cbPage = PAGES[LV(curLevel()).page - 1].page;
+    // fix1201: entering the map always opens the page with the current level (paging inside one visit, or a trip to
+    // the tools shop and back, keeps the page the player chose)
+    if (!G.cbPage || G.prevScene !== "shop") G.cbPage = LV(curLevel()).page;
     const anim = G.cbAnim; G.cbAnim = null;
     if (anim) G.cbPage = LV(anim.n).page;
     G.cust = null; G.mini = null; G.day = G.day || null;
@@ -2618,6 +2652,7 @@ function exposeHook() {
     get audio() { return audio; },
     get scene() { return G.scene; },
     get busy() { return !!G.trans; },
+    get hereFit() { return G.hereFit ?? null; },
     // Fix v3 QA: order-scene geometry in client px (bubble incl. tail, customer head/feet, chef box)
     layout() {
       const d = G.cust, ch = G.chef, b = $("#bubble").getBoundingClientRect();
