@@ -371,10 +371,11 @@ const duckH = (d) => DUCK_H * d.scale;
 function drawDuckS(c, d) {
   // waddle bob while walking, slow idle breathing otherwise; hop arc on happy
   // v5c push2: idle breathing is squash-only (feet stay planted); only walking/hops lift the body
-  const bob = d.walking ? Math.abs(Math.sin(d.walk)) * 6 : 0;
+  // r2b: on the title Chef Pang also bobs very gently (≈1.6 px, 2.6 s loop) — off with reduced motion
+  const rm = reduced(), bob = d.walking ? Math.abs(Math.sin(d.walk)) * 6 : d.idleBob && !rm ? (1 - Math.cos(d.t * TAU / 2.6)) * 0.8 : 0;
   const hopY = d.hop > 0 ? Math.sin((1 - d.hop / 0.45) * Math.PI) * 26 : 0;
   // fake blink = tiny vertical squash; quack = flap spring drives a quick stretch + wiggle
-  const sq = d.sq + (d.walking ? 0 : Math.sin(d.t * 2.4) * 0.02) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
+  const sq = d.sq + (d.walking || rm ? 0 : Math.sin(d.t * TAU / 2.6) * 0.018) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
   drawDuckSprite(c, duckImg(d), {
     x: d.x, y: d.y, h: duckH(d), lift: bob + hopY, sq, hat: d.look.sprite === "chef" ? hatImg() : null,
     tilt: d.tilt + Math.sin(d.t * 18) * d.mouth * 0.035 + (d.mood === "meh" ? -0.03 : 0),
@@ -429,6 +430,18 @@ function setProgress(p, ready) {
 const hasReq = (type) => !!(G.order && G.order.reqs.find((r) => r.type === type));
 const getReq = (type) => G.order && G.order.reqs.find((r) => r.type === type);
 const sliceCuts = () => { const r = getReq("slices"); return r ? r.n / 2 : 4; };
+// r2b slicing guide: one faint dotted guide per needed cut, evenly spaced from the vertical (8 → 4 guides, 6 → 3, 4 → 2).
+// A drawn cut close to a free guide snaps onto it (exact angle, through the centre). Tolerance 12°, widened by the plate-daisy perk.
+const SNAP_DEG = 12, SNAP_OFF = 0.22;
+const sliceGuides = () => { const n = sliceCuts(); return Array.from({ length: n }, (_, k) => (Math.PI / 2 + (k * Math.PI) / n) % Math.PI); };
+const angDiff = (a, b) => { const d = Math.abs(a - b) % Math.PI; return Math.min(d, Math.PI - d); };
+function snapGuide(ang, off) {
+  const P = G.pizza, fg = getPerk("forgiveSliceDeg") || 0, tol = ((SNAP_DEG + fg) * Math.PI) / 180;
+  if (off > SNAP_OFF + fg / 120) return -1; // too far from the centre to count as "on" a guide
+  let best = -1, bd = tol;
+  sliceGuides().forEach((g, i) => { const d = angDiff(ang, g); if (d <= bd && !P.cuts.some((k) => angDiff(k.ang, g) < 0.01)) { bd = d; best = i; } });
+  return best;
+}
 const doughTarget = () => (hasReq("thin") ? 1.12 : 1);
 function setInstr(key) {
   orderChips();
@@ -803,6 +816,7 @@ SCENES.title = {
     // v5c push2: feet planted on the painted stone floor in front of the counter (bg-image coords), never on the counter face
     { const r = G.L.bgShop, base = r.toY(BG.shop.counterY + 218), floor = r.toY(BG.shop.counterY + 307);
       G.chef = makeDuck(CHEF, 195, Math.round(Math.min(Math.max(base + 12, floor), G.H - (innerHeight <= 720 ? 10 : G.sb) - 86)), clamp((G.H - 170 - 300) / 190, 0.9, 1.45)); }
+    G.chef.idleBob = true; G.steamT = 0.4;
     $("#t-title").textContent = GAME_TITLE;
     $("#t-th").textContent = TAGLINE_TH;
     $("#t-sub").textContent = TAGLINE_EN;
@@ -811,7 +825,11 @@ SCENES.title = {
     G.chefLine = save.chefHi ? 1 + Math.floor(Math.random() * 2) : 0; save.chefHi = true; persist();
     setTimeout(() => { if (G.scene === "title" && !G.trans) chefSay(G.chefLine); }, 900);
   },
-  update(dt) { updateDuck(G.chef, dt); if (G.sceneT > 0.6 && Math.random() < dt * 0.25) quackDuckSilent(G.chef); },
+  update(dt) {
+    updateDuck(G.chef, dt); if (G.sceneT > 0.6 && Math.random() < dt * 0.25) quackDuckSilent(G.chef);
+    // r2b: a soft wisp of steam rises from the oven mouth every ~1.3 s (fx steam sprites; none with reduced motion)
+    if (!reduced() && (G.steamT -= dt) <= 0) { const O = G.L.oven; G.steamT = 1.1 + Math.random() * 0.5; fx("steam", O.x - O.r * 0.15 + (Math.random() - 0.5) * O.r * 0.5, O.y - O.r * 0.45, { size: 0.62, alpha: 0.5 }); }
+  },
   down(p) {
     const ch = G.chef;
     if (Math.abs(p.x - ch.x) < 70 * ch.scale && p.y < ch.y && p.y > ch.y - duckH(ch)) {
@@ -1483,11 +1501,12 @@ function drawGauge(c) {
 
 // SLICE ───────────
 SCENES.slice = {
-  enter() { setInstr("slice"); G.pizza.stage = "slice"; G.pizza.dirty = true; G.trail = null; G.sliceFinished = false; G.sliceDoneT = 0; this.prog(); },
+  enter() { setInstr("slice"); G.pizza.stage = "slice"; G.pizza.dirty = true; G.trail = null; G.sliceFinished = false; G.sliceDoneT = 0; G.guideLit = null; this.prog(); },
   prog() { const n = G.pizza.cuts.length, need = sliceCuts(); setProgress(n / need, n >= Math.min(2, need)); },
   update(dt) {
     const P = G.pizza;
     [P.squash, P.sqv] = spring(P.squash, P.sqv, 0, 300, 10, dt);
+    if (G.guideLit) { G.guideLit.t -= dt; if (G.guideLit.t <= 0) G.guideLit = null; }
     if (P.cuts.length >= sliceCuts()) {
       P.sep = Math.min(1, P.sep + dt * 2.5);
       G.sliceDoneT = (G.sliceDoneT || 0) + dt;
@@ -1507,6 +1526,7 @@ SCENES.slice = {
     const L = G.L, P = G.pizza;
     pizzaRender();
     drawSliced(c, L.px, L.py, 1, 1);
+    this.drawGuides(c);
     if (G.trail) {
       const t = G.trail;
       c.save(); c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 4; c.setLineDash([8, 7]); c.lineCap = "round";
@@ -1514,10 +1534,26 @@ SCENES.slice = {
       drawCutter(c, t.x1, t.y1, Math.atan2(t.y1 - t.y0, t.x1 - t.x0));
     } else if (P.cuts.length === 0) {
       const k = (G.t % 1.6) / 1.6;
-      const a = -0.3;
+      const a = sliceHintAng();
       const x = L.px + Math.cos(a) * L.R * (-1.2 + k * 2.4), y = L.py + Math.sin(a) * L.R * (-1.2 + k * 2.4);
       c.save(); c.globalAlpha = Math.sin(k * Math.PI) * 0.8; drawCutter(c, x, y, a); c.restore();
     }
+  },
+  // faint dotted guides for the cuts still to make; the one a swipe would snap to brightens, a snapped one flashes
+  drawGuides(c) {
+    const L = G.L, P = G.pizza; if (G.sliceFinished || P.cuts.length >= sliceCuts()) return;
+    const R = L.R * P.dough * 1.06, gs = sliceGuides();
+    let aim = -1; const t = G.trail;
+    if (t) { const dx = t.x1 - t.x0, dy = t.y1 - t.y0, len = Math.hypot(dx, dy); if (len > L.R * 0.5) { let a = Math.atan2(dy, dx); if (a < 0) a += Math.PI; aim = snapGuide(a % Math.PI, Math.abs((L.px - t.x0) * dy - (L.py - t.y0) * dx) / len / L.R); } }
+    c.save(); c.lineCap = "round"; c.setLineDash([1, 9]);
+    gs.forEach((g, i) => {
+      const lit = G.guideLit && G.guideLit.i === i ? G.guideLit.t / 0.6 : 0, used = P.cuts.some((k) => angDiff(k.ang, g) < 0.01);
+      if (used && !lit) return;
+      const on = i === aim ? 1 : lit;
+      c.strokeStyle = `rgba(255,250,236,${0.42 + 0.5 * on})`; c.lineWidth = 2.6 + on * 1.4;
+      c.beginPath(); c.moveTo(L.px - Math.cos(g) * R, L.py - Math.sin(g) * R); c.lineTo(L.px + Math.cos(g) * R, L.py + Math.sin(g) * R); c.stroke();
+    });
+    c.restore();
   },
   down(p) { G.trail = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }; G.ptr = { ...p }; },
   move(p) { if (G.trail) { G.trail.x1 = p.x; G.trail.y1 = p.y; if (Math.random() < 0.3) audio.swish(); } },
@@ -1536,7 +1572,9 @@ SCENES.slice = {
     const proj = ((L.px - t.x0) * dx + (L.py - t.y0) * dy) / (len * len);
     if (off > L.R * 0.45 || proj < 0.1 || proj > 0.9 || Math.min(d0, d1) > L.R * 1.6) { toast("ลองปาดให้ผ่านกลางพิซซ่า", "Cut through the middle", "warn"); audio.error(); return; }
     let ang = Math.atan2(dy, dx); if (ang < 0) ang += Math.PI; if (ang >= Math.PI) ang -= Math.PI;
-    P.cuts.push({ ang, off: off / L.R });
+    const gi = snapGuide(ang, off / L.R);
+    if (gi >= 0) { ang = sliceGuides()[gi]; P.cuts.push({ ang, off: 0, snap: true }); G.guideLit = { i: gi, t: 0.6 }; audio.plink(1.25); }
+    else P.cuts.push({ ang, off: off / L.R });
     audio.chop(); buzz(18); G.shake = reduced() ? 0 : 5; P.sqv += 1.2;
     for (let i = 0; i < 10; i++) {
       const k = Math.random() * 2 - 1;
@@ -1549,6 +1587,8 @@ SCENES.slice = {
     this.prog();
   },
 };
+// the idle cutter / tutorial hand sweep along a real guide (never across one at an odd angle)
+function sliceHintAng() { const gs = sliceGuides(), g = gs[1 % gs.length]; return g > Math.PI / 2 ? g - Math.PI : g; }
 function drawCutter(c, x, y, a) {
   c.save(); c.translate(x, y); c.rotate(a + Math.PI / 2);
   c.strokeStyle = PAL.outline; c.lineWidth = 3;
@@ -2332,11 +2372,12 @@ function drawDecor(c, r, layer) {
 function shopDynamic(c) {
   const L = G.L, O = L.oven, B = L.bgShop;
   c.save(); c.globalCompositeOperation = "lighter";
-  drawGlow(c, O.x, O.y, O.r * 1.5, 0.3 + Math.sin(G.t * 9) * 0.05 + Math.sin(G.t * 15.7) * 0.04, "236,150,90");
-  BG.shop.lamps.forEach(([x, y], i) => drawGlow(c, B.toX(x), B.toY(y), 70 * B.k * 1.6, 0.2 + Math.sin(G.t * 1.3 + i) * 0.04));
-  BG.shop.bulbs.forEach(([x, y], i) => drawGlow(c, B.toX(x), B.toY(y), 15, 0.35 + Math.sin(G.t * 2 + i * 1.7) * 0.22));
+  const rm = reduced(), t = rm ? 0.5 : G.t; // r2b: soft slow flicker (no strobe); reduced motion → steady light, still fire
+  drawGlow(c, O.x, O.y, O.r * 1.5, rm ? 0.31 : 0.31 + Math.sin(t * 2.3) * 0.035 + Math.sin(t * 3.9 + 1.1) * 0.025 + Math.sin(t * 6.1 + 2.4) * 0.012, "236,150,90");
+  BG.shop.lamps.forEach(([x, y], i) => drawGlow(c, B.toX(x), B.toY(y), 70 * B.k * 1.6, 0.2 + Math.sin(t * 1.3 + i) * 0.04));
+  BG.shop.bulbs.forEach(([x, y], i) => drawGlow(c, B.toX(x), B.toY(y), 15, 0.35 + Math.sin(t * 2 + i * 1.7) * 0.22));
   c.restore();
-  drawFire(c, O.x, O.y + O.r * 0.35, O.r * 0.35, O.r * 0.55, G.t, 0.55);
+  drawFire(c, O.x, O.y + O.r * 0.35, O.r * 0.35, O.r * 0.55, t, 0.55);
   drawFestival(c);
   drawDecor(c, B, "back");
   if (G.scene !== "title") drawDecor(c, B, "front");
@@ -2407,7 +2448,7 @@ function drawTut(c) {
   } else if (T.key === "oven") { if (!G.ov || G.ov.phase !== "load") return; const k = loop(1.4); p = { x: L.px + 40, y: G.ov.y - k * 150 }; press = k < 0.15 ? 1 : 0; a = k > 0.8 ? (1 - k) / 0.2 : 1; }
   else if (T.key === "oven2") { const b = $("#btn-pull"); if (b.classList.contains("hide")) return; const r = b.getBoundingClientRect(); const k = loop(1.1);
     p = { x: (r.x + r.width * 0.62 - G.ox) / G.s, y: (r.y + r.height * 0.55 - G.oy) / G.s + (k < 0.3 ? 0 : 8) }; press = k > 0.3 && k < 0.6 ? (k - 0.3) / 0.3 : 0; }
-  else if (T.key === "slice") { const k = loop(1.6), an = -0.3, d = L.R * (-1.15 + 2.3 * easeInOutCubic(k)); p = { x: L.px + Math.cos(an) * d, y: L.py + Math.sin(an) * d }; a = Math.sin(k * Math.PI) * 0.7 + 0.3;
+  else if (T.key === "slice") { const k = loop(1.6), an = sliceHintAng(), d = L.R * (-1.15 + 2.3 * easeInOutCubic(k)); p = { x: L.px + Math.cos(an) * d, y: L.py + Math.sin(an) * d }; a = Math.sin(k * Math.PI) * 0.7 + 0.3;
     c.save(); c.globalAlpha = 0.6 * a; c.strokeStyle = "#fff"; c.lineWidth = 4; c.setLineDash([8, 7]); c.beginPath(); c.moveTo(L.px - Math.cos(an) * L.R * 1.15, L.py - Math.sin(an) * L.R * 1.15); c.lineTo(p.x, p.y); c.stroke(); c.restore(); }
   if (!p) return;
   drawHand(c, p.x, p.y, a, press);
