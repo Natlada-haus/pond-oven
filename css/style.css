@@ -918,3 +918,8 @@ small { font-weight: 400; }
 /* hint is a small paper tag by the duck, not a button */
 .t-hint { border: 1.5px dashed var(--line-s); box-shadow: none; background: rgba(255,243,220,.85); font-size: 12px; padding: 1px 8px 2px; border-radius: 8px; }
 .t-hint small { font-size: 11px; }
+/* fix1201 review (Hoppy, Nadda: KabKab Regular where possible): body / secondary lines drop to Regular;
+   titles, buttons, scores, ribbons, toasts, bowl labels and requests stay Bold for readability */
+.i-th, .tut-th, .in-goal, .in-new span, .de-row span:first-of-type, .dc-goal, .ld-th, .chip.req em, .b-day,
+.soon, .th-tier, .th-note, .mem-q span, #mem-peek span, .de-new, .eff .nx, .corner-head, .o-name { font-weight: 400; }
+.o-name b { font-weight: 700; }
