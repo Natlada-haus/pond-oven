@@ -950,3 +950,6 @@ small { font-weight: 400; }
 .tab small { font-size: 11px !important; }
 .slot .sl { font-size: 11px !important; }
 .slot img { width: 24px !important; height: 24px !important; } .slot { padding: 3px 2px !important; }
+/* fix1201 r2: local play-log links in Settings (quiet, Regular weight; «ลบ» gets a full 48px target) */
+#set-log, #set-log-clear { font-weight: 400; font-size: 12.5px; }
+#set-log-clear { min-width: 56px; text-align: center; }

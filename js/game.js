@@ -2035,7 +2035,8 @@ SCENES.dayend = {
     persist(); setCoins(bonus + gift > 0);
     G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear, gift };
     track("level_complete", { level: D.n, stars, total, coins: earned + bonus + gift });
-    if (bonus + gift > 0) track("coins_earned", { n: bonus + gift, src: gift ? "level_gift" : "level_stars" });
+    if (bonus > 0) track("coins_earned", { n: bonus, src: "level_stars" });
+    if (gift > 0) track("coins_earned", { n: gift, src: "level_gift" });
     // fix1201 r2: the level shows ONE name everywhere (map node, footer, intro, day-end): Thai name first + small English
     $("#de-rib").innerHTML = `${stars === 0 ? "จบ" : "ผ่าน"}ด่าน ${D.n}${stars === 0 ? "" : "!"}<small>${d.th} · ${d.en}</small>`;
     popStars($("#de-stars"), stars, 400, "dayend");
