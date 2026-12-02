@@ -2048,8 +2048,9 @@ SCENES.result = {
     for (let i = steps.length - 2; i >= 0; i--) { const c2 = makeCanvas(steps[i].width, steps[i].height); const g2 = c2.getContext("2d"); g2.imageSmoothingQuality = "high"; g2.drawImage(src, 0, 0, c2.width, c2.height); src = c2; }
     G.blur = src;
     show("#result");
-    $("#r-rib").textContent = s.isNew ? "สูตรใหม่!" : "เสิร์ฟแล้ว!";
-    $("#r-rib-en").textContent = s.isNew ? "New recipe!" : "Served!";
+    const shout = s.isNew && !s.burnt && !s.scorched && s.stars >= 1; // a burnt pizza is never cheered as a new recipe
+    $("#r-rib").textContent = shout ? "สูตรใหม่!" : "เสิร์ฟแล้ว!";
+    $("#r-rib-en").textContent = shout ? "New recipe!" : "Served!";
     // review fix: the line matches the score — "top" praise only at ≥ 92, a burnt pizza gets its own lines, no repeat in a row
     const lk = s.burnt || s.scorched ? "burnt" : s.tier === "happy" ? (s.total >= 92 ? "top" : "happy") : s.tier;
     const pool = def[lk] || def[s.tier], prevLine = (G.lastLine ||= {})[def.th];
@@ -3265,7 +3266,7 @@ function renderShareCard() {
   g.save(); g.translate(W / 2, 150); g.rotate(-0.035);
   g.fillStyle = "#F49286"; g.strokeStyle = "#6B3E2A"; g.lineWidth = 8; roundRect(g, -300, -64, 600, 128, 34); g.fill(); g.stroke();
   g.fillStyle = "#5A3A2E"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = `700 76px ${F}`; g.fillText(s.isNew ? "สูตรใหม่!" : "เสิร์ฟแล้ว!", 0, -6);
+  g.font = `700 76px ${F}`; g.fillText(s.isNew && !s.burnt && !s.scorched && s.stars >= 1 ? "สูตรใหม่!" : "เสิร์ฟแล้ว!", 0, -6);
   g.restore();
   // recipe name: Thai first and big, English small
   g.textAlign = "center"; g.textBaseline = "alphabetic";
