@@ -1140,6 +1140,9 @@ SCENES.title = {
       G.chef = makeDuck(IMG["chef/l-body"] ? HUMAN : CHEF, 238, Math.round(Math.min(Math.max(base + 12, floor), G.H - (innerHeight <= 720 ? 108 : G.sb + 96) - 70)), clamp((G.H - 170 - 300) / 190, 0.9, 1.45));
       if (G.chef.look === HUMAN) G.chef.scale *= 0.9; }
     G.chef.idleBob = true; G.steamT = 0.4;
+    // polish-1202: the chef's shoes stay clear of the «เริ่มเลย!» sign (never stand behind its top edge)
+    requestAnimationFrame(() => { const b = $("#btn-start"), ch = G.chef; if (!b || !ch || G.scene !== "title") return; const r = b.getBoundingClientRect(); if (!r.height) return;
+      const top = (r.top - G.oy) / G.s; if (ch.y > top - 6) ch.y = Math.round(top - 6); });
     $("#t-title").textContent = GAME_TITLE;
     $("#t-shopname").textContent = save.names.shop;
     $("#t-sub").textContent = TAGLINE_EN;
