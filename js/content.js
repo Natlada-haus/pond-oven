@@ -394,8 +394,8 @@ export const LOOKS = LOOK_ROWS.map(([k, slug, th, en, price, has]) => ({
 export const LOOK_DEFAULT = { col: {}, skin: 2, hair: "c-hair-bob", hat: "c-hat-chef", top: "c-top-starter", bottom: "c-bottom-khaki", shoes: "c-shoes-sneaker", acc: "c-acc-none", fav: false };
 // 6 inclusive skin tones (swatch colour) + the multiply target used on the cutout's skin mask (index 2 = the art as painted)
 export const SKINS = [
-  { sw: "#EFD3BF", to: [252, 224, 204] }, { sw: "#DDB08C", to: [246, 198, 156] }, { sw: "#C98A55", to: null },
-  { sw: "#9A6440", to: [186, 124, 84] }, { sw: "#6B4128", to: [142, 94, 64] }, { sw: "#3B261C", to: [106, 70, 52] },
+  { sw: "#EFD3BF", to: [246, 208, 178] }, { sw: "#DDB08C", to: [246, 198, 156] }, { sw: "#C98A55", to: null },
+  { sw: "#9A6440", to: [186, 124, 84] }, { sw: "#6B4128", to: [142, 94, 64] }, { sw: "#3B261C", to: [114, 76, 56] },
 ];
 // chef cutout (463×1000) placement inside the staged plate (1024×1536): the cutout was cut from it
 export const CHEF_ON_PLATE = { x: 278, y: 444, k: 0.85 }; // v6: layered sprite (CHEF_SPR.w × 1000) placed on the clean stage plate; feet on the rug

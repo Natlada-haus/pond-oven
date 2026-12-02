@@ -1107,3 +1107,48 @@ body.rm .crt-i, body.rm .cr-sw .sw { transition: none; }
 @media (max-height: 720px) { #title-ui #btn-start { bottom: 100px; } .t-tiles { bottom: 8px; } .t-tiles .tile img { height: 40px; } .t-tiles .tile { min-height: 74px; } }
 #chef-say.side::after { right: -10px; bottom: auto; top: 26px; border-bottom: 0; border-top: 2.5px solid var(--line); }
 #chef-say span { font-size: 15px; }
+
+/* polish-1202 shop: one tab row (active = jade, 4.5:1), tiny upgrade dots, chef portrait beside the equipped items, fade instead of a pill */
+.tab.on, .shop-tabs .tab.on { background: var(--grain), #2E7457; color: #fff; border-color: #1E4F3B; }
+.pips { gap: 3px; vertical-align: middle; margin-left: 2px; }
+.pips i { width: 5px; height: 5px; border: 0; background: rgba(107,62,42,.28); }
+.pips i.on { background: #C98A1E; }
+.loadout { align-items: stretch; }
+.lo-chef { flex: none; width: 54px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0; padding: 2px 2px 1px; border: 2px solid var(--line-s); border-radius: 11px; background: var(--grain), #FFF6E6; pointer-events: auto; cursor: pointer; font-family: var(--th); color: var(--cocoa); }
+.lo-chef img { width: 46px; height: 46px; object-fit: cover; object-position: top; border-radius: 8px; }
+.lo-chef span { font-size: 11.5px; line-height: 1.25; white-space: nowrap; }
+.loadout .slot-empty { border: 0; display: grid; place-items: center; opacity: .45; }
+.loadout .slot-empty img { width: 22px; height: 22px; object-fit: contain; filter: grayscale(1); }
+.slot-empty.big { border: 0; background: #EADCC4; border-radius: 10px; }
+.slot-empty.big img { display: none; }
+.shop-foot { display: flex; justify-content: center; padding-top: 4px; }
+.sup-link { pointer-events: auto; cursor: pointer; background: none; border: 0; font-family: var(--th); font-size: 14px; color: #6B3E2A; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(107,62,42,.4); padding: 4px 10px; min-height: 32px; }
+.shop-more { display: none !important; }
+.shop-sec small { display: none; }
+
+/* polish-1202 creator: 2.5 rows visible with a soft fade, full 16-char shop name (2 lines), cream favourite button */
+.cr-grid { -webkit-mask-image: linear-gradient(#000 0, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 0, #000 calc(100% - 26px), transparent); padding-bottom: 22px; }
+.cr-names { width: 150px; }
+.nmb b { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; font-size: 15px; overflow-wrap: anywhere; }
+#btn-cr-fav { background: var(--grain), #FFF4DF; color: #6B3E2A; border: 2.5px solid var(--line); box-shadow: 0 3px 0 rgba(107,62,42,.45); text-shadow: none; }
+#btn-cr-fav svg path { stroke: #C2453A; }
+#btn-cr-fav.on svg path { fill: #E0675A; stroke: #C2453A; }
+.cr-foot, .cr-foot small { font-size: 12px; }
+.crti .tl b { font-size: 13px; line-height: 1.25; white-space: nowrap; }
+
+/* polish-1202 map (C): chef beside the current node, chalkboard recipe board, coin plaque, seal clear of the strip */
+.here .hb { height: 64px; width: auto; display: block; filter: drop-shadow(0 2px 1.5px rgba(60,25,10,.4)); animation: hereStand 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes hereStand { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.025); } }
+body.rm .here .hb { animation: none !important; }
+.bn-ribbon { left: 50%; width: max-content; max-width: 230px; height: auto; min-height: 44px; transform: translateX(-50%); margin-top: 16px; padding: 7px 26px 8px; background: none;
+  border-style: solid; border-color: transparent; border-image: url("../assets/img/ui/chalk-section.webp") 52 78 52 78 fill / 13px 19px 13px 19px / 0 stretch; filter: drop-shadow(0 3px 2px rgba(60,25,10,.3)); }
+.bn-ribbon b { color: #FFF8E6 !important; font-size: 18px; line-height: 1.35; text-shadow: none; transform: none; white-space: nowrap; letter-spacing: .2px; }
+.bn-strip { width: 296px; }
+.bn-seal { right: 3px; width: 68px; height: 72px; }
+.cb-coin { width: 132px; height: 58px; background: url("../assets/img/ui/coin-plaque.webp") center/100% 100% no-repeat; padding-top: 12px; }
+.cb-coin b { color: #6B3E2A; text-shadow: none; font-size: 18px; }
+.cb-coin img { width: 22px; height: 22px; }
+/* locked nodes: one padlock, always centred just above the ring (no empty stars on a locked node) */
+.node .lk { top: -27px; right: auto; left: 50%; transform: translateX(-50%); width: 24px; height: 24px; filter: drop-shadow(0 1px 1px rgba(60,25,10,.35)); }
+.cr-title { max-width: 178px; padding: 3px 10px 5px; }
+.cr-title span { white-space: nowrap; font-size: 12px; }
