@@ -2920,7 +2920,7 @@ function tutShow(key) {
   show("#tut"); document.body.classList.add("tut-on"); // the tutorial card says it once — the HUD instruction line waits
   // sit in free table space: below the pizza (above the progress bar) — except toppings (bowls there) and oven
   const L = G.L, h = el.offsetHeight, below = L.py + L.R * 1.12, barTop = G.H - G.sb - 64;
-  if (["toppings", "oven", "oven2", "crisptip"].includes(key) || barTop - below < h) el.style.top = Math.round(ins.offsetTop + ins.offsetHeight + 8) + "px";
+  if (["toppings", "oven", "oven2", "crisptip"].includes(key) || barTop - below < h) el.style.top = Math.round(ins.offsetTop + ins.offsetHeight + 30) + "px";
   else el.style.top = Math.round(Math.max(below, barTop - h - 6)) + "px";
   animIn(el);
 }
