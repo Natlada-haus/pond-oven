@@ -578,11 +578,39 @@ function chefArt(look) {
   }
   keys.forEach((k, i) => {
     if (k === "-") return;
-    if (LAYER_ORDER[i] === "hair" && hatK !== "-" && !/bandana/.test(hatK)) { // hair under a hat: nothing of it above the hat's crown line
+    if (LAYER_ORDER[i] === "hair" && hatK !== "-" && !/bandana/.test(hatK) && !/afro/.test(k)) { // a big afro keeps its full volume: the hat sits in it (no notch) // hair under a hat: nothing of it above the hat's crown line
       const hc = makeCanvas(W, H), hg = hc.getContext("2d", { willReadFrequently: true }); hg.drawImage(srcs[i], 0, 0, W, H);
       try {
         const hd = (() => { const t = makeCanvas(W, H), tg = t.getContext("2d", { willReadFrequently: true }); tg.drawImage(IMG[hatK], 0, 0, W, H); return tg.getImageData(0, 0, W, H).data; })();
-        for (let x = 0; x < W; x += 2) { let top = -1; for (let y = 0; y < H * 0.6; y++) if (hd[(y * W + x) * 4 + 3] > 40) { top = y; break; } if (top > 0) hg.clearRect(x, 0, 2, top + 2); }
+        // polish-1202: soft, shaped cut — the clear depth follows the hat's crown and eases out past its sides over T px
+        // (no rectangular notch through big hair like the afro puffs), with a feathered edge F px tall
+        const top = new Float32Array(W).fill(-1), YM = Math.round(H * 0.6);
+        for (let x = 0; x < W; x++) for (let y = 0; y < YM; y++) if (hd[(y * W + x) * 4 + 3] > 40) { top[x] = y + 2; break; }
+        let x0 = -1, x1 = -1; for (let x = 0; x < W; x++) if (top[x] > 0) { if (x0 < 0) x0 = x; x1 = x; }
+        if (x0 >= 0) {
+          const T = (x1 - x0) * 0.22, F = 7, depth = new Float32Array(W);
+          for (let x = 0; x < W; x++) {
+            if (top[x] > 0) depth[x] = top[x];
+            else { const d = x < x0 ? x0 - x : x > x1 ? x - x1 : 0, e = x < x0 ? top[x0] : top[x1]; depth[x] = d && d < T ? e * Math.sqrt(1 - (d / T) ** 2) * (1 - d / T * 0.35) : 0; }
+          }
+          const id = hg.getImageData(0, 0, W, YM), d = id.data, cut = new Uint8Array(W * YM);
+          for (let x = 0; x < W; x++) { const D = depth[x]; if (D <= 0) continue; const y1 = Math.min(YM, Math.ceil(D + F));
+            for (let y = 0; y < y1; y++) { const k = Math.min(1, Math.max(0, (D - y) / F + 0.5)); if (k > 0) { const q = y * W + x; if (d[q * 4 + 3] >= 30) cut[q] = 1; d[q * 4 + 3] *= 1 - k;
+              if (k < 1) { const f = 1 - 0.5 * (1 - Math.abs(2 * k - 1)); d[q * 4] *= f; d[q * 4 + 1] *= f * 0.92; d[q * 4 + 2] *= f * 0.85; } } } } // inked cut edge (matches the pencil outline)
+          // no floating slivers: small hair islands left by the cut (bun tips, stray strands) are dropped
+          const N = W * YM, lab = new Int32Array(N).fill(-1), sizes = [], touched = [], stack = []; let big = 0;
+          for (let p0 = 0; p0 < N; p0++) { if (lab[p0] >= 0 || d[p0 * 4 + 3] < 30) continue; const id0 = sizes.length; let n = 0, t = 0; lab[p0] = id0; stack.push(p0);
+            while (stack.length) { const q = stack.pop(); n++; if (cut[q]) t = 1; const qx = q % W, qy = (q - qx) / W;
+              for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= YM) continue; const r = ny * W + nx; if (cut[r]) t = 1; if (lab[r] < 0 && d[r * 4 + 3] >= 30) { lab[r] = id0; stack.push(r); } } }
+            sizes.push(n); touched.push(t); big = Math.max(big, n); }
+          // a cut-off island (touched by the cut, not reaching down into the visible hair, small) is dropped with its faint fringe
+          const reach = new Uint8Array(sizes.length); for (let x = 0; x < W; x++) { const l = lab[(YM - 1) * W + x]; if (l >= 0) reach[l] = 1; }
+          const drop = sizes.map((n, l) => touched[l] && !reach[l] && n < big * 0.3);
+          if (drop.some(Boolean)) for (let p0 = 0; p0 < N; p0++) { const l = lab[p0];
+            if (l >= 0) { if (drop[l]) d[p0 * 4 + 3] = 0; }
+            else if (d[p0 * 4 + 3] > 0) { const qx = p0 % W, qy = (p0 - qx) / W; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const nx = qx + dx, ny = qy + dy; if (nx >= 0 && ny >= 0 && nx < W && ny < YM) { const m = lab[ny * W + nx]; if (m >= 0 && drop[m]) { d[p0 * 4 + 3] = 0; dy = 9; break; } } } } }
+          hg.putImageData(id, 0, 0);
+        }
       } catch (e) { /* ignore */ }
       g.drawImage(hc, 0, 0); return;
     }
@@ -2427,10 +2455,16 @@ SCENES.dayend = {
     if (firstClear && d.royal && !save.unlockSeen) G.pendingUnlock = true;
     audio.fanfare(stars >= 1);
     if (stars >= 1) setTimeout(() => { if (G.scene === "dayend") slowConfetti(); }, 1300);
-    G.chef = chefPeek("R", 1.2, 0.42); G.cust = null; G.mini = null;
+    G.chef = null; G.cust = null; G.mini = null;
+    // polish-1202: the player's chef stands on the floor between the card and the buttons (full body, never under a button)
+    setTimeout(() => { if (G.scene !== "dayend") return;
+      const card = $(".de-card").getBoundingClientRect(), btns = $(".de-btns").getBoundingClientRect(), Y = (cy) => (cy - G.oy) / G.s;
+      const top = Y(card.bottom) + 6, feet = Y(btns.top) - 4, h = Math.min(DUCK_H * 1.15, feet - top);
+      if (h < DUCK_H * 0.55) return;
+      G.chef = makeDuck(HUMAN, 390 - 0.2 * h - 12, feet, h / DUCK_H); G.chef.idleBob = true; }, 60);
   },
-  update(dt) { updateDuck(G.chef, dt); if (Math.random() < dt * 1.5) fx("sparkle", Math.random() * 390, G.st + 40 + Math.random() * 200, { sp: 10 }); },
-  draw(c) { shopDynamic(c); veil(c, 0.3); },
+  update(dt) { if (G.chef) updateDuck(G.chef, dt); if (Math.random() < dt * 1.5) fx("sparkle", Math.random() * 390, G.st + 40 + Math.random() * 200, { sp: 10 }); },
+  draw(c) { shopDynamic(c); veil(c, 0.3); if (G.chef) drawDuckS(c, G.chef); },
 };
 
 // ── v5c: Chef's tools shop — perk equip system (coins only) + v5 cosmetics + tip jar (UI only) ──
