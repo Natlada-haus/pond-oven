@@ -154,6 +154,17 @@ function insets() {
   const cs = getComputedStyle($("#safe-probe"));
   return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
 }
+// polish-1202: small grey sub-lines never render under 12 px. The stage scales by s (360-wide phones: s≈0.92), so on a
+// scaled-down stage every 11.5–12.9 px CSS size is lifted to 12/s (≤ 13 px) — 390+ screens keep the designed sizes.
+let minTextS = 1;
+function minText(s) {
+  const want = s < 0.995 ? Math.min(13, 12 / s) : 0; if (want === minTextS) return; minTextS = want;
+  for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; }
+    for (const r of rules) { const st = r.style; if (!st || !st.fontSize) continue;
+      if (st.__fs == null) { const m = /^(\d+(?:\.\d+)?)px$/.exec(st.fontSize); st.__fs = m && +m[1] >= 11.5 && +m[1] < 12.95 ? st.fontSize : ""; }
+      if (!st.__fs) continue;
+      st.setProperty("font-size", want ? Math.max(parseFloat(st.__fs), want).toFixed(2) + "px" : st.__fs, st.getPropertyPriority("font-size")); } }
+}
 function resize() {
   const vw = window.innerWidth, vh = window.innerHeight;
   const ins = insets();
@@ -177,6 +188,7 @@ function resize() {
   document.documentElement.style.setProperty("--sb", sb.toFixed(1) + "px");
   document.documentElement.style.setProperty("--st", st.toFixed(1) + "px");
   document.documentElement.style.setProperty("--s", s.toFixed(4));
+  minText(s);
   const L = G.L;
   L.W = 390; L.H = H;
   // play area between the instruction card (top) and the bowls / bottom bar
@@ -2251,7 +2263,7 @@ function renderCookbook(anim) {
   h += `<div class="cb-page" style="left:${Lt.left}px;top:${Lt.pageTop}px;width:${Lt.pw}px;height:${Lt.ph}px"><canvas id="cb-cv"></canvas></div>`;
   h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(70 * k)}px;padding:${(6 * k).toFixed(1)}px ${(16 * k).toFixed(1)}px">
     <b class="ink" style="font-size:${(17 * k).toFixed(1)}px">ตำราพิซซ่าของราชาเป็ด</b>
-    <span class="ink" style="font-size:${Math.max(12, 12 * k).toFixed(1)}px">${k < 0.95 ? "เล่ม 1 · " : "เล่ม 1 · หมู่บ้านเป็ด · "}<img src="${UI("ui-star")}" alt=""> ${levelStars()}/60${k < 0.8 ? "" : " · ดูชั้นตำรา"}</span></button>`;
+    <span class="ink" style="font-size:${Math.max(Math.min(13, 12 / Math.min(1, G.s)), 12 * k).toFixed(1)}px">${k < 0.95 ? "เล่ม 1 · " : "เล่ม 1 · หมู่บ้านเป็ด · "}<img src="${UI("ui-star")}" alt=""> ${levelStars()}/60${k < 0.8 ? "" : " · ดูชั้นตำรา"}</span></button>`;
   for (let i = 0; i < 5; i++) {
     const n = firstN + i, L = LV(n), z = ZONES[i], x = Lt.left + (z.node[0] / 1024) * Lt.pw, y = Lt.pageTop + (z.node[1] / 1536) * Lt.ph;
     const stt = levelState(n), stars = save.days[n] || 0;
