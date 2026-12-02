@@ -1182,3 +1182,9 @@ body.tut-on #i-th, body.tut-on #i-en { display: none !important; }
 /* polish-1202 (batch 2): colour swatches get a 44px touch target (36px dot + invisible 4px halo) */
 .cr-sw .sw { width: 36px; height: 36px; position: relative; flex: none; }
 .cr-sw .sw::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
+/* polish-1202: tip icons = 1 small pizza / 1 pizza / 3 pizzas (no clipped wedge, no stray yellow bar) */
+.tj-pz.pz0 { clip-path: none; transform: scale(.72); background-size: 70%, 100%; }
+.tj-pz.pz2 { box-shadow: none; width: 50px; height: 32px; --pz: radial-gradient(circle, #D8402F 52%, #DEB068 54%, #DEB068 66%, transparent 68%);
+  background: url("../assets/img/toppings-2.webp") 50% 4px/21px 21px no-repeat, var(--pz) 50% 1px/30px 30px no-repeat, url("../assets/img/toppings-2.webp") 3px 11px/17px 17px no-repeat, url("../assets/img/toppings-2.webp") calc(100% - 3px) 11px/17px 17px no-repeat, var(--pz) 0 8px/24px 24px no-repeat, var(--pz) 100% 8px/24px 24px no-repeat; }
+/* polish-1202 (batch 8): the round X sits beside the chalk header, never over its frame or text */
+.set-panel.scroll .set-x ~ .set-ribbon { margin-right: 48px; margin-left: 0; padding-left: 10px; padding-right: 10px; }
