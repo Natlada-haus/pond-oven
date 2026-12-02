@@ -2245,7 +2245,7 @@ function renderCookbook(anim) {
   h += `<div class="cb-page" style="left:${Lt.left}px;top:${Lt.pageTop}px;width:${Lt.pw}px;height:${Lt.ph}px"><canvas id="cb-cv"></canvas></div>`;
   h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(70 * k)}px;padding:${(6 * k).toFixed(1)}px ${(16 * k).toFixed(1)}px">
     <b class="ink" style="font-size:${(17 * k).toFixed(1)}px">ตำราพิซซ่าของราชาเป็ด</b>
-    <span class="ink" style="font-size:${Math.max(11, 11 * k).toFixed(1)}px">${k < 0.95 ? "เล่ม 1 · " : "เล่ม 1 · หมู่บ้านเป็ด · "}<img src="${UI("ui-star")}" alt=""> ${levelStars()}/60${k < 0.8 ? "" : " · ดูชั้นตำรา"}</span></button>`;
+    <span class="ink" style="font-size:${Math.max(12, 12 * k).toFixed(1)}px">${k < 0.95 ? "เล่ม 1 · " : "เล่ม 1 · หมู่บ้านเป็ด · "}<img src="${UI("ui-star")}" alt=""> ${levelStars()}/60${k < 0.8 ? "" : " · ดูชั้นตำรา"}</span></button>`;
   for (let i = 0; i < 5; i++) {
     const n = firstN + i, L = LV(n), z = ZONES[i], x = Lt.left + (z.node[0] / 1024) * Lt.pw, y = Lt.pageTop + (z.node[1] / 1536) * Lt.ph;
     const stt = levelState(n), stars = save.days[n] || 0;
@@ -2697,6 +2697,9 @@ function renderCreator() {
   $("#cr-name").innerHTML = (sel ? `<span class="cn-t"><b>${sel.th}</b>${lp ? `<em class="cn-pk">${lookLine(sel.id)}</em>` : ""}</span>` : "") + (vs.length ? `<span class="cn-c" aria-label="สี · Colour">${[`rgb(${base})`, ...vs.map((v) => v.sw)].map((c, i) => `<button class="cc${cc === i ? " on" : ""}" data-v="${i}" aria-label="สี ${i + 1}"><i style="background:${c}"></i></button>`).join("")}</span>` : "");
   $("#cr-name").querySelectorAll(".cc").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); buzz(5); setLook({ col: { ...save.look.col, [lookTab]: +b.dataset.v } }); }));
   $("#btn-cr-fav").classList.toggle("on", !!save.look.fav);
+  { // polish-1202: the grid only fades when it really scrolls (the fade leaves once you reach the bottom); a grid that fits has no fade
+    const gr = $("#cr-grid"), fit = () => { const more = gr.scrollHeight > gr.clientHeight + 4 && gr.scrollTop + gr.clientHeight < gr.scrollHeight - 6; gr.classList.toggle("more", more); };
+    requestAnimationFrame(fit); if (!gr.dataset.w) { gr.dataset.w = 1; gr.addEventListener("scroll", fit, { passive: true }); } }
   $("#cr-names").innerHTML = `<button class="nmb" data-k="chef"><small>ชื่อเชฟ</small><b>${esc(save.names.chef)}</b><i aria-hidden="true">✎</i></button><button class="nmb" data-k="shop"><small>ชื่อร้าน</small><b>${esc(save.names.shop)}</b><i aria-hidden="true">✎</i></button>`;
   el.querySelectorAll(".nmb").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); openNameCard(false); }));
   el.querySelectorAll(".sw").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); buzz(6); setLook({ skin: +b.dataset.i }); }));
