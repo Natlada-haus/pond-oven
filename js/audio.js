@@ -322,13 +322,14 @@ export class Audio {
     s.stop(t + 0.8); this._fire = null;
   }
 
-  // BGM (temporary pick: bgm-C "royal oven stroll", original synth, Nadda 30 Nov 19:30) — looped AudioBuffer
+  // BGM: "French Café Waltz" by DesiFreeMusic, Pixabay Content License (2 Dec 2026) — looped AudioBuffer
   async _loadMusic() {
     if (this._musicBuf || this._musicLoading) return this._musicLoading;
     const tryLoad = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); const ab = await r.arrayBuffer(); return await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); };
     this._musicLoading = (async () => {
-      // fix1201: there is no bgm-C.ogg in the game folder, so the old ogg-first try was a 404 on every start → mp3 only
-      try { this._musicBuf = await tryLoad("assets/music/bgm-C.mp3"); } catch (e2) { this._musicBuf = null; }
+      // ogg first (gapless 32.000 s). ?v= busts the old synth bgm-C cache. mp3 is the fallback.
+      try { this._musicBuf = await tryLoad("assets/music/bgm-C.ogg?v=20261202m"); }
+      catch (e1) { try { this._musicBuf = await tryLoad("assets/music/bgm-C.mp3?v=20261202m"); } catch (e2) { this._musicBuf = null; } }
       this._musicLoading = null; return this._musicBuf;
     })();
     return this._musicLoading;
@@ -340,12 +341,14 @@ export class Audio {
     this._musicStarting = false;
     if (!buf || !this.musicOn || this._musicSrc) return;
     const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-    // fix1201: loop the exact musical length (12 bars @ 92 bpm = 31.304 s). Some decoders (Safari) keep the MP3
-    // encoder delay/padding (~43 ms of silence), which made a small hiccup at every 31 s loop seam.
-    const LOOP = 12 * 4 * 60 / 92, ch = buf.getChannelData(0), lim = Math.min(ch.length, Math.round(0.08 * buf.sampleRate));
+    // Loop the exact musical length (32 bars @ 180 bpm in 3/4 = 32.000 s). Some decoders (Safari) keep MP3
+    // encoder delay/padding, which would hiccup at the seam; also trim trailing padding.
+    const LOOP = 32, ch = buf.getChannelData(0), lim = Math.min(ch.length, Math.round(0.08 * buf.sampleRate));
     let lead = 0; while (lead < lim && Math.abs(ch[lead]) < 1e-4) lead++;
+    let trail = 0; const n = ch.length; while (trail < lim && Math.abs(ch[n - 1 - trail]) < 1e-4) trail++;
     const ls = lead >= lim ? 0 : lead / buf.sampleRate;
-    if (buf.duration >= ls + LOOP - 0.002) { src.loopStart = ls; src.loopEnd = Math.min(buf.duration, ls + LOOP); }
+    const le = (n - (trail >= lim ? 0 : trail)) / buf.sampleRate;
+    if (le >= ls + LOOP - 0.002) { src.loopStart = ls; src.loopEnd = Math.min(le, ls + LOOP); }
     const g = this.ctx.createGain(); g.gain.value = 0.0001; src.connect(g); g.connect(this.mus);
     g.gain.setTargetAtTime(0.55, this.ctx.currentTime, 0.6);
     src.start(0, ls); this._musicSrc = src; this._musicGain = g;
