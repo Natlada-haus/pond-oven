@@ -446,7 +446,7 @@ function drawDuckS(c, d, shadow = true) {
   const hopY = d.hop > 0 ? Math.sin((1 - d.hop / 0.45) * Math.PI) * 26 : 0;
   // fake blink = tiny vertical squash; quack = flap spring drives a quick stretch + wiggle
   const sq = d.sq + (d.walking || rm ? 0 : Math.sin(d.t * TAU / 2.6) * 0.018) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
-  if (d.peek) { drawChefBadge(c, d, bob + hopY); return; }
+  if (d.peek) { if (!d.away) drawChefBadge(c, d, bob + hopY); return; }
   drawDuckSprite(c, duckImg(d), {
     x: d.x, y: d.y, h: duckH(d), lift: bob + hopY, sq, shadow, hat: d.look.sprite === "chef" ? hatImg() : null,
     tilt: d.tilt + Math.sin(d.t * 18) * d.mouth * 0.035 + (d.mood === "meh" ? -0.03 : 0),
@@ -2086,7 +2086,7 @@ SCENES.serve = {
     }
     if (G.reacted && s.tier === "happy" && Math.random() < dt * 3) emit("heart", d.x + (Math.random() - 0.5) * 80, d.y - duckH(d) * 0.9, { vy: -50, vx: (Math.random() - 0.5) * 30, max: 1.4, size: 0.9 });
     if (Math.random() < dt * 4) emit("steam", SERVE_PLATE_X + (Math.random() - 0.5) * 50, L.counterY - 8, { vy: -40, max: 1.2, size: 0.8 });
-    if (G.serveT > 2.3 && G.scene === "serve") goto("result", false);
+    if (G.serveT > 2.3 && G.scene === "serve") { if (G.chef && G.chef.peek) { G.chef.away = true; render(); } goto("result", false); } // polish-1202: the blurred result backdrop has no half-hidden chef badge behind the buttons
   },
   draw(c) { shopDynamic(c); },
 };
