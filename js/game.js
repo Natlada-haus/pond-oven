@@ -160,7 +160,7 @@ let minTextS = 1;
 function minText(s) {
   const want = s < 0.995 ? Math.min(13, 12 / s) : 0; if (want === minTextS) return; minTextS = want;
   for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; }
-    for (const r of rules) { const st = r.style; if (!st || !st.fontSize || /\.al-n\b/.test(r.selectorText || "")) continue; // one-line album names keep their size
+    for (const r of rules) { const st = r.style; if (!st || !st.fontSize) continue;
       if (st.__fs == null) { const m = /^(\d+(?:\.\d+)?)px$/.exec(st.fontSize); st.__fs = m && +m[1] >= 11.5 && +m[1] < 12.95 ? st.fontSize : ""; }
       if (!st.__fs) continue;
       st.setProperty("font-size", want ? Math.max(parseFloat(st.__fs), want).toFixed(2) + "px" : st.__fs, st.getPropertyPriority("font-size")); } }
@@ -2594,7 +2594,7 @@ const SHOP_MOOD = {
   "decor-bunting": "ธงสีสดแขวนใต้กันสาด", "decor-lotus": "บัวบานพร้อมเป็ดยางตัวน้อย", "decor-cat": "แมวกวักเหรียญมาให้", "decor-board": "ป้ายชอล์กวาดมือหน้าร้าน",
 };
 const SHOP_HEAD = {
-  hat: ["หมวก", "หมวกพลังช่วยทักษะเล็กน้อย · ใบที่ไม่มีไอคอนพลังเป็นของแต่งสวย ไม่มีพลัง"],
+  hat: ["หมวก", "หมวกมีไอคอนช่วยทักษะนิดหน่อย · ใบอื่นไว้แต่งสวย"],
   plate: ["จาน", "จานพลังช่วยเรื่องลูกค้า · จานเรียบเป็นของเริ่มต้น"],
   decor: ["ของแต่งร้าน", "วางของแต่งในร้านให้สวย · ชิ้นที่มีโบนัสช่วยเล่นนิดหน่อย ซื้อด้วยเหรียญในเกมเท่านั้น"],
 };
@@ -2637,7 +2637,7 @@ function renderShop() {
     (looks.length ? sec(shopTab === "decor" ? "ร้านโล่ง · ไม่วางของแต่ง" : "ของแต่ง · สวยอย่างเดียว") + looks.map(row).join("") : "") +
     (placed.length ? sec("ของแต่งวางในร้าน · โบนัสเล็กน้อย", `Placed decor · small bonus, shared with chef looks · now +${Math.round(bonusTotal(save) * 100)}% (max +${Math.round(BONUS_CAP * 100)}%)`) + placed.map(row).join("") : "") +
     (tools.length ? sec("เครื่องมือเชฟ · ช่วยเล่น", "Chef's tools · small help") + tools.map(row).join("") : "") +
-    `<div class="shop-note">${shopTab === "decor" ? "ของแต่งวางได้หลายชิ้น · โบนัสชุดเชฟ+ของแต่งรวมสูงสุด +15% · ทุกด่านได้ 3 ดาวได้แม้ไม่มีของ" : "ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ"}</div>`;
+    `<div class="shop-note">${shopTab === "decor" ? "วางได้หลายชิ้น · โบนัสรวมสูงสุด +15% · ไม่มีของก็ได้ 3 ดาว" : "ใส่ได้หมวดละ 1 ชิ้น · อัปเกรด 3 ขั้น · ไม่มีของก็ผ่านทุกด่าน"}</div>`;
   $("#shop-grid").querySelectorAll(".buy").forEach((b) => b.addEventListener("click", (e) => { tapRipple(e); shopAction(b.dataset.id, b.dataset.a); }));
   $("#shop-grid").scrollTop = 0; moreCue();
 }
@@ -2844,7 +2844,7 @@ function renderAlbum() {
     const open = save.days[d.level] >= 1, hide = !open && d.mystery;
     return `<div class="al-card sp${open ? "" : " off"}" data-id="${d.id}"><span class="al-art"><img src="${imgURL("album/" + d.id)}" alt=""></span>
       <b>${hide ? "ยังไม่รู้" : d.th}</b><small>${hide ? "???" : d.en}</small>
-      <span class="al-n">${open ? `ปลดล็อกแล้ว<small>Unlocked</small>` : `<img class="al-lk" src="${UI("ui-lock")}" alt="">ปลดล็อกด่าน ${d.level}<small>Clear level ${d.level}</small>`}</span></div>`;
+      <span class="al-n">${open ? `ปลดล็อกแล้ว<small>Unlocked</small>` : `<img class="al-lk" src="${UI("ui-lock")}" alt="">ผ่านด่าน ${d.level}<small>Clear level ${d.level}</small>`}</span></div>`;
   }).join("");
   $("#al-list").innerHTML = `<div class="al-sec"><b>ประจำร้าน</b><small>${Object.keys(CUSTOMERS).filter((id) => save.met[id]).length}/${Object.keys(CUSTOMERS).length}</small></div><div class="al-grid">${reg}</div>
     <div class="al-sec"><b>ลูกค้าพิเศษ</b><small>${SPECIALS.filter((d) => save.days[d.level] >= 1).length}/${SPECIALS.length} · ผ่านด่านเพื่อพบ</small></div><div class="al-grid">${sp}</div>
