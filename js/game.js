@@ -1,7 +1,7 @@
 import { GAME_TITLE, TAGLINE_TH, TAGLINE_EN, VERSION, STORAGE_KEY, PAL, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
 import { REWARDS, TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine, LOOKS, LOOK_TABS, LOOK_DEFAULT, SKINS, CHEF_ON_PLATE, CHEF_SPR, SPECIALS } from "./content.js";
 import { BOOK, PAGES, ZONES, ZONE_RECT, SHELF } from "./levels/book01.js";
-import { PERKS, DECOR_PERKS, DECOR_TOTAL_CAP, decorTotal, decorLine, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
+import { PERKS, DECOR_PERKS, LOOK_PERKS, DECOR_TOTAL_CAP, BONUS_CAP, bonusTotal, decorTotal, decorLine, lookLine, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
 import { questState, questEvent, questText, progressOf, allDone, REWARD, dateStr } from "./quests.js";
 import { fx, fxInit, fxUpdate, fxDraw, fxCount, fxReduced, fxQuality, fxClear, FX_MAX } from "./fx.js";
 import { prepareTiers, composite } from "./cookbook.js";
@@ -2376,9 +2376,9 @@ function renderShop() {
   const sec = (th, en) => `<div class="shop-sec"><b>${th}</b><small>${en}</small></div>`;
   $("#shop-grid").innerHTML = (hd ? `<div class="shop-sub">${hd[1]}</div>` : "") +
     (looks.length ? sec("ของแต่ง · สวยอย่างเดียว", "Looks only · no power") + looks.map(row).join("") : "") +
-    (placed.length ? sec("ของแต่งวางในร้าน · โบนัสเล็กน้อย", `Placed decor · small bonus · now +${Math.round(decorTotal(save) * 100)}% (max +${Math.round(DECOR_TOTAL_CAP * 100)}%)`) + placed.map(row).join("") : "") +
+    (placed.length ? sec("ของแต่งวางในร้าน · โบนัสเล็กน้อย", `Placed decor · small bonus, shared with chef looks · now +${Math.round(bonusTotal(save) * 100)}% (max +${Math.round(BONUS_CAP * 100)}%)`) + placed.map(row).join("") : "") +
     (tools.length ? sec("เครื่องมือเชฟ · ช่วยเล่น", "Chef's tools · small help") + tools.map(row).join("") : "") +
-    `<div class="shop-note">${shopTab === "decor" ? "ของแต่งวางได้หลายชิ้น · โบนัสรวมสูงสุด +15% · ทุกด่านได้ 3 ดาวได้แม้ไม่มีของ" : "ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ"}</div>`;
+    `<div class="shop-note">${shopTab === "decor" ? "ของแต่งวางได้หลายชิ้น · โบนัสชุดเชฟ+ของแต่งรวมสูงสุด +15% · ทุกด่านได้ 3 ดาวได้แม้ไม่มีของ" : "ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ"}</div>`;
   $("#shop-grid").querySelectorAll(".buy").forEach((b) => b.addEventListener("click", (e) => { tapRipple(e); shopAction(b.dataset.id, b.dataset.a); }));
   $("#shop-grid").scrollTop = 0; moreCue();
 }
@@ -2480,11 +2480,13 @@ function renderCreator() {
     const badge = on ? `<i class="ck" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>`
       : !own && rp ? `<img class="lk" src="${UI("ui-lock")}" alt=""><span class="pr rwp">${rp.pill}${rp.t === "stars3" ? `<small>${rp.have}/${rp.need}</small>` : ""}</span>`
       : !own ? `<img class="lk" src="${UI("ui-lock")}" alt=""><span class="pr${save.coins < it.price ? " poor" : ""}"><img src="${COIN_IMG()}" alt="">${it.price}</span>` : "";
-    return `<button class="crti${on ? " on" : ""}${own ? "" : " locked"}${rp ? " rw" : ""}" data-id="${it.id}" aria-label="${it.en}${own ? "" : rp ? " · " + rp.en : " · " + it.price}">${art}${rp ? `<i class="rwb" aria-hidden="true">★</i>` : ""}${badge}</button>`;
+    const lp = LOOK_PERKS[it.id], perkBadge = lp ? `<span class="pkp">+${Math.round(lp.v * 100)}%</span>` : "";
+    return `<button class="crti${on ? " on" : ""}${own ? "" : " locked"}${rp ? " rw" : ""}${lp ? " pk" : ""}" data-id="${it.id}" aria-label="${it.en}${lp ? " · " + lookLine(it.id) : ""}${own ? "" : rp ? " · " + rp.en : " · " + it.price}">${art}${rp ? `<i class="rwb" aria-hidden="true">★</i>` : ""}${perkBadge}${badge}</button>`;
   }).join("");
   const sel = lookItem(cur);
   const vs = sel && sel.layer ? variantsFor(sel, IMG["chef/l-" + sel.layer]) : [], cc = save.look.col?.[lookTab] | 0, base = sel && sel.layer && IMG["chef/l-" + sel.layer] ? analyze(IMG["chef/l-" + sel.layer]).avg.map(Math.round) : [200, 170, 130];
-  $("#cr-name").innerHTML = (sel ? `<span class="cn-t"><b>${sel.th}</b> <small>${sel.en}</small></span>` : "") + (vs.length ? `<span class="cn-c" aria-label="สี · Colour">${[`rgb(${base})`, ...vs.map((v) => v.sw)].map((c, i) => `<button class="cc${cc === i ? " on" : ""}" data-v="${i}" aria-label="สี ${i + 1}"><i style="background:${c}"></i></button>`).join("")}</span>` : "");
+  const lp = sel && LOOK_PERKS[sel.id];
+  $("#cr-name").innerHTML = (sel ? `<span class="cn-t"><b>${sel.th}</b> <small>${sel.en}</small>${lp ? `<em class="cn-pk">${lookLine(sel.id)}</em>` : ""}</span>` : "") + (vs.length ? `<span class="cn-c" aria-label="สี · Colour">${[`rgb(${base})`, ...vs.map((v) => v.sw)].map((c, i) => `<button class="cc${cc === i ? " on" : ""}" data-v="${i}" aria-label="สี ${i + 1}"><i style="background:${c}"></i></button>`).join("")}</span>` : "");
   $("#cr-name").querySelectorAll(".cc").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); buzz(5); setLook({ col: { ...save.look.col, [lookTab]: +b.dataset.v } }); }));
   $("#btn-cr-fav").classList.toggle("on", !!save.look.fav);
   $("#cr-names").innerHTML = `<button class="nmb" data-k="chef"><small>ชื่อเชฟ</small><b>${esc(save.names.chef)}</b><i aria-hidden="true">✎</i></button><button class="nmb" data-k="shop"><small>ชื่อร้าน</small><b>${esc(save.names.shop)}</b><i aria-hidden="true">✎</i></button>`;
@@ -3282,7 +3284,7 @@ function exposeHook() {
     setLook(o) { setLook(o || {}, true); return { ...save.look }; },
     getLook() { return { ...save.look }; },
     ownsLook,
-    decorTotal: () => decorTotal(save),
+    decorTotal: () => decorTotal(save), bonusTotal: () => bonusTotal(save), lookPerks: () => LOOK_PERKS,
     clearLevel(n) { save.days[n] = Math.max(save.days[n] || 0, 1); persist(); if (G.scene === "album") renderAlbum(); },
     setMet(id, n) { save.met[id] = n; persist(); if (G.scene === "album") renderAlbum(); },
     looks: () => LOOKS.map((i) => ({ id: i.id, kind: i.kind, price: i.price, tile: i.tile, shown: !i.tile || !!IMG[tileKey(i)] })),

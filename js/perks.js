@@ -19,7 +19,7 @@ function pc(v) { return Math.round(v * 100) + "%"; }
 const CLAMP = { scoreBonusPct: 0.05, doughTol: 0.16, bakeWindow: 0.16, sauceRing: 0.16, sauceSpeed: 0.35, coinMult: 0.1, patience: 0.2, bonusToppingChance: 0.2, memoryPreviewS: 2, forgiveSliceDeg: 12, newRecipeTip: 20, royalStarRelief: 7 };
 
 // ── v6 stage 3: PLACED DECOR perks. Every decor item that is owned and placed in the shop adds a tiny bonus (coins or play only, never real money).
-// Each is +2 %; the sum over everything placed is hard-capped at +15 % (DECOR_TOTAL_CAP, scaled down if ever exceeded) and sits on top of the
+// Each is +2 %; the sum over placed decor + worn outfit bonuses is hard-capped at +15 % (BONUS_CAP, scaled down if ever exceeded) and sits on top of the
 // gear clamps. None of them touches star thresholds, the score bonus or the 3★ rules — every level stays 3★-able with no perks at all.
 export const DECOR_PERKS = {
   "decor-lemon":    { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
@@ -30,14 +30,93 @@ export const DECOR_PERKS = {
   "decor-lotus":    { stat: "sauceRing",  v: 0.02, ico: "leaf",  th: "วงซอสกว้างขึ้น" },
   "decor-board":    { stat: "sauceSpeed", v: 0.02, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
 };
-export const DECOR_TOTAL_CAP = 0.15;
+
+// ── v6 outfit perks: themed / premium / reward pieces only (starter + basic cuts get none).
+// Worn pieces (one per slot) share BONUS_CAP (+15 %) with placed shop decor; they never touch star thresholds.
+// Themed = +1 %, premium (price ≥ 140, plus the star sweater) and play-rewards = +2 %.
+export const LOOK_PERKS = {
+  // hair (basic: bob, crop, messy, buzz, sidepart — none)
+  "c-hair-longstraight": { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-hair-ponytail":     { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-hair-buns":         { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-hair-afropuff":     { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-hair-braids":       { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  // hats (basic: none, chef, bandana — none)
+  "c-hat-cap":           { stat: "bakeWindow", v: 0.01, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "c-hat-beanie":        { stat: "bakeWindow", v: 0.01, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "c-hat-bucket":        { stat: "bakeWindow", v: 0.01, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "c-hat-sailor":        { stat: "sauceRing",  v: 0.01, ico: "leaf",  th: "วงซอสกว้างขึ้น" },
+  "c-hat-mushroom":      { stat: "bakeWindow", v: 0.01, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "c-hat-straw":         { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-hat-slice":         { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-hat-gold":          { stat: "bakeWindow", v: 0.02, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  // tops (basic: starter — none)
+  "c-top-strawberry":    { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-top-sailor":        { stat: "sauceSpeed", v: 0.01, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  "c-top-mushroom":      { stat: "sauceRing",  v: 0.01, ico: "leaf",  th: "วงซอสกว้างขึ้น" },
+  "c-top-cloud":         { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-top-lemon":         { stat: "sauceSpeed", v: 0.01, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  "c-top-pizza":         { stat: "coinMult",   v: 0.01, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-top-sweat":         { stat: "bakeWindow", v: 0.01, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "c-top-lotus":         { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-top-sport":         { stat: "sauceSpeed", v: 0.01, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  "c-top-duckhood":      { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-top-star":          { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-top-street":        { stat: "sauceSpeed", v: 0.02, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  "c-top-party":         { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-top-jacket":        { stat: "bakeWindow", v: 0.02, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "c-top-rain":          { stat: "patience",   v: 0.02, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  // bottoms (basic: khaki — none)
+  "c-bottom-gingham":    { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-bottom-sailor":     { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-bottom-overall":    { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-bottom-mint":       { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-bottom-cargo":      { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-bottom-star":       { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-bottom-track":      { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-bottom-denim":      { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  // shoes (basic: sneaker — none)
+  "c-shoes-rain":        { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-shoes-boot":        { stat: "doughTol",   v: 0.01, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "c-shoes-sandal":      { stat: "sauceSpeed", v: 0.01, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  "c-shoes-deck":        { stat: "sauceSpeed", v: 0.01, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  "c-shoes-star":        { stat: "coinMult",   v: 0.01, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-shoes-red":         { stat: "coinMult",   v: 0.01, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-shoes-duck":        { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-shoes-gold":        { stat: "sauceSpeed", v: 0.02, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  // held (basic: none, peel — none)
+  "c-acc-lemonade":      { stat: "patience",   v: 0.01, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "c-acc-lantern":       { stat: "bakeWindow", v: 0.01, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "c-acc-acorn":         { stat: "coinMult",   v: 0.01, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-acc-pizzabox":      { stat: "coinMult",   v: 0.01, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "c-acc-basil":         { stat: "sauceRing",  v: 0.01, ico: "leaf",  th: "วงซอสกว้างขึ้น" },
+  "c-acc-skate":         { stat: "sauceSpeed", v: 0.02, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+  "c-acc-plush":         { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+};
+
+export const BONUS_CAP = 0.15;
+export const DECOR_TOTAL_CAP = BONUS_CAP; // alias: one cap for placed decor + worn looks
+
 export const decorPlaced = (save) => Object.keys(DECOR_PERKS).filter((id) => save.owned && save.owned[id] && !(save.decorOff && save.decorOff[id]));
-function decorScale(ids) { const t = ids.reduce((a, id) => a + DECOR_PERKS[id].v, 0); return t > DECOR_TOTAL_CAP ? DECOR_TOTAL_CAP / t : 1; }
-/** one decor bonus (fraction) for a stat, after the total cap */
-export function decorBonus(save, stat) { const ids = decorPlaced(save), k = decorScale(ids); return ids.reduce((a, id) => a + (DECOR_PERKS[id].stat === stat ? DECOR_PERKS[id].v * k : 0), 0); }
-/** total of all placed decor bonuses (fraction, ≤ 0.15) */
-export function decorTotal(save) { const ids = decorPlaced(save); return ids.reduce((a, id) => a + DECOR_PERKS[id].v, 0) * decorScale(ids); }
+export const lookWorn = (save) => {
+  const lk = save.look || {};
+  return ["hair", "hat", "top", "bottom", "shoes", "acc"].map((k) => lk[k]).filter((id) => LOOK_PERKS[id]);
+};
+function bonusEntries(save) {
+  return [
+    ...decorPlaced(save).map((id) => ({ id, ...DECOR_PERKS[id] })),
+    ...lookWorn(save).map((id) => ({ id, ...LOOK_PERKS[id] })),
+  ];
+}
+function bonusScale(save) { const t = bonusEntries(save).reduce((a, e) => a + e.v, 0); return t > BONUS_CAP ? BONUS_CAP / t : 1; }
+/** one soft bonus (decor + worn looks) for a stat, after the shared +15 % cap */
+export function decorBonus(save, stat) { const k = bonusScale(save); return bonusEntries(save).reduce((a, e) => a + (e.stat === stat ? e.v * k : 0), 0); }
+/** capped total of placed decor + worn outfit bonuses (≤ 0.15) */
+export function bonusTotal(save) { const es = bonusEntries(save); return es.reduce((a, e) => a + e.v, 0) * bonusScale(save); }
+export const decorTotal = bonusTotal; // shop "now +X%" shows the shared total
 export const decorLine = (id) => { const D = DECOR_PERKS[id]; return D ? `${D.th} +${Math.round(D.v * 100)}%` : ""; };
+const SHORT = { coinMult: "เหรียญ", patience: "เวลาโบนัส", doughTol: "แผ่แป้ง", bakeWindow: "ช่วงอบ", sauceRing: "วงซอส", sauceSpeed: "ทาซอส" };
+export const lookLine = (id) => { const D = LOOK_PERKS[id]; return D ? `โบนัส +${Math.round(D.v * 100)}% · ${SHORT[D.stat]}` : ""; };
 
 /** save shape: save.owned[id] = tier (1..3); save.hat / save.plate / save.decorEq = equipped ids */
 export function tierOf(save, id) { const v = save.owned[id]; return v === true ? 1 : v | 0; }
