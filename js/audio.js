@@ -324,7 +324,8 @@ export class Audio {
 
   // BGM: "French Café Waltz" by DesiFreeMusic, Pixabay Content License (2 Dec 2026) — looped AudioBuffer
   async _loadMusic() {
-    if (this._musicBuf || this._musicLoading) return this._musicLoading;
+    if (this._musicBuf) return this._musicBuf;
+    if (this._musicLoading) return this._musicLoading;
     const tryLoad = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); const ab = await r.arrayBuffer(); return await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); };
     this._musicLoading = (async () => {
       // ogg first (gapless 32.000 s). ?v= busts the old synth bgm-C cache. mp3 is the fallback.
