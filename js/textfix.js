@@ -6,19 +6,23 @@ const GLUE = ["ออเดอร์", "ปลดล็อก", "ท็อปป
   "บันทึก", "รายการโปรด", "ของแต่งร้าน", "เครื่องมือ", "ตั้งค่า", "สนับสนุน", "ลูกค้า", "ดาว", "ด่าน", "คะแนน", "เชฟ", "ร้าน", "ใส่อยู่", "โบนัส", "เล็กน้อย",
   "อัปเกรด", "สูงสุด", "เลื่อนดู", "เพิ่มเติม", "ทั้งหมด", "ประจำวัน", "หมู่บ้าน", "ตำรา", "เล่ม", "บทสอน", "เข้าใจแล้ว", "ข้ามบทสอน", "เสร็จแล้ว", "ลองใหม่",
   "เมนู", "สูตร", "ใบเสจ", "หมวก", "จาน", "มุมพิเศษ", "เทศกาล", "ไม่ต้อง", "เงินจริง", "เลือก", "ทรงผม", "รองเท้า", "กางเกง", "เสื้อ", "ของถือ", "สีผิว",
-  "เป็ด", "ชิ้น", "ครั้ง", "วินาที", "เตาอบ", "หั่น", "เสิร์ฟ", "กรอบ", "ไหม้", "สุก", "พอดี", "ใหญ่", "เกินไป", "นิดหน่อย", "ล็อก", "ตำแหน่ง"];
+  "เป็ด", "ชิ้น", "ครั้ง", "วินาที", "เตาอบ", "หั่น", "เสิร์ฟ", "กรอบ", "ไหม้", "สุก", "พอดี", "ใหญ่", "เกินไป", "นิดหน่อย", "ล็อก", "ตำแหน่ง", "รากบัว", "ครั้งเดียว", "ตัวติดตาม", "กว้างขึ้น", "หน้าหนาว", "ป่าเห็ด", "บึงบัว", "วันนี้", "ทั้งครัว", "รากบัว"];
 const GS = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("th", { granularity: "grapheme" }) : null;
 const graphemes = (w) => (GS ? [...GS.segment(w)].map((x) => x.segment) : w.match(/.[\u0E31\u0E33-\u0E3A\u0E47-\u0E4E]*/gu));
 const glued = GLUE.map((w) => [w, graphemes(w).join(WJ)]).sort((a, b) => b[0].length - a[0].length);
 const RX = new RegExp(glued.map(([w]) => w).join("|"), "g");
 const MAP = Object.fromEntries(glued);
 const THAI = /[\u0E00-\u0E7F]/, LATIN = /[A-Za-z]{2}/;
-export const unglue = (s) => String(s).replaceAll(WJ, "");
+const ZW = "\u200B"; // explicit break opportunity around a glued word, so the dictionary never re-splits its neighbour («เหรียญจา / กออเดอร์»)
+const STRIP = new RegExp(`[${WJ}${ZW}]`, "g");
+export const unglue = (s) => String(s).replace(STRIP, "");
 function fixText(tn) {
   const s = tn.nodeValue; if (!s || !THAI.test(s)) return;
   const p = tn.parentElement; if (!p || p.closest("script,style,textarea,input,[data-noglue]")) return;
-  const raw = s.replaceAll(WJ, ""), out = raw.replace(RX, (m) => MAP[m]);
-  if (out !== s) tn.nodeValue = out;
+  const raw = s.replace(STRIP, ""), TH = /[\u0E01-\u0E4E]/;
+  const out = raw.replace(RX, (m, i) => { const a = raw[i - 1], b = raw[i + m.length]; return (a && TH.test(a) && !/[\u0E40-\u0E44]/.test(a) ? ZW : "") + MAP[m] + (b && TH.test(b) && !/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\u0E30\u0E32\u0E33\u0E45]/.test(b) ? ZW : ""); });
+  const o2 = out.replace(/ · /g, "\u00A0· ").replace(/ ๆ/g, "\u00A0ๆ"); // a «·» separator never starts a line
+  if (o2 !== s) tn.nodeValue = o2;
 }
 const EN_SEL = "small, .i-en, .tut-en, #say-en, #b-line-en, #rc-en, #r-rib-en, #toast-en, #share-go-en, #demo-en, [id$='-en']";
 function fixEn(el) {
