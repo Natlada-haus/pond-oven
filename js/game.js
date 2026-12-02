@@ -909,7 +909,7 @@ function flyCoins(fromEl, pay, t0) {
   num.textContent = from;
   setTimeout(() => {
     if (G.scene !== "result") { setCoins(); return; }
-    const S = domXY(fromEl), T = plaqueXY(), k = Math.min(8, Math.max(2, Math.round(pay / 4)));
+    const S0 = domXY(fromEl), S = { x: S0.x, y: S0.y - (fromEl.offsetHeight || 24) / 2 - 16 }, T = plaqueXY() /* polish-1202: coins pop out above the «+N» pill, never over it */, k = Math.min(8, Math.max(2, Math.round(pay / 4)));
     if (!reduced()) for (let i = 0; i < k; i++) setTimeout(() => flyCoin(S, T, i), i * 90);
     const start = performance.now() + (reduced() ? 0 : 100);
     const tick = (now) => {
@@ -924,7 +924,7 @@ function flyCoin(S, T, i) {
   if (G.scene !== "result") return;
   const im = document.createElement("img"); im.className = "fly-coin"; im.src = imgURL("fx/coin"); im.alt = "";
   stageEl.appendChild(im);
-  const sx = S.x + (Math.random() - 0.5) * 24, sy = S.y + (Math.random() - 0.5) * 8, arc = 60 + Math.random() * 40, t0 = performance.now();
+  const sx = S.x + (Math.random() - 0.5) * 24, sy = S.y - Math.random() * 6, arc = 60 + Math.random() * 40, t0 = performance.now();
   const step = (now) => {
     const k = clamp((now - t0) / 500), e = easeInOutCubic(k);
     const x = lerp(sx, T.x, e), y = lerp(sy, T.y, e) - Math.sin(e * Math.PI) * arc, sc = 1 - 0.3 * e;
