@@ -1,5 +1,5 @@
 import { GAME_TITLE, TAGLINE_TH, TAGLINE_EN, VERSION, STORAGE_KEY, PAL, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
-import { REWARDS, TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine, LOOKS, LOOK_TABS, LOOK_DEFAULT, SKINS, CHEF_ON_PLATE, CHEF_SPR, SPECIALS } from "./content.js";
+import { REWARDS, TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine, LOOKS, LOOK_TABS, LOOK_DEFAULT, SKINS, CHEF_ON_PLATE, CHEF_SPR, SPECIALS, GUESTS, custDef } from "./content.js";
 import { BOOK, PAGES, ZONES, ZONE_RECT, SHELF } from "./levels/book01.js";
 import { PERKS, DECOR_PERKS, LOOK_PERKS, DECOR_TOTAL_CAP, BONUS_CAP, bonusTotal, decorTotal, decorLine, lookLine, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
 import { questState, questEvent, questText, progressOf, allDone, REWARD, dateStr } from "./quests.js";
@@ -860,9 +860,9 @@ function enterScene(name) {
 
 function startCustomer() {
   const order = G.day.orders[G.day.i];
-  const def = CUSTOMERS[order.cust];
+  const def = custDef(order.cust);
   G.order = order;
-  G.cust = makeDuck({ sprite: def.sprite, pitch: def.pitch }, 470, G.L.counterY + 72, 1.12);
+  G.cust = makeDuck({ sprite: def.sprite, pitch: def.pitch }, 470, G.L.counterY + 72, def.guest ? 0.94 : 1.12); // batch 13: ducklings stand a little smaller than the grown-up regulars
   G.cust.def = def;
   G.cust.tx = CUST_X; G.cust.walking = true;
   G.pizza = newPizza(save.served * 7 + 3);
@@ -2086,7 +2086,7 @@ SCENES.result = {
 const faceCache = {};
 function faceURL(id) { // head crop of a customer as a small data URL (map / intro / day end)
   if (faceCache[id]) return faceCache[id];
-  const def = CUSTOMERS[id], im = IMG[def.sprite + "-happy"]; if (!im) return "";
+  const def = custDef(id), im = def && IMG[def.sprite + "-happy"]; if (!im) return "";
   const c = makeCanvas(96, 96), g = c.getContext("2d"), [cx, cy, sz] = def.face;
   g.imageSmoothingQuality = "high"; g.drawImage(im, cx - sz / 2, cy - sz / 2, sz, sz, 0, 0, 96, 96);
   return (faceCache[id] = c.toDataURL());
@@ -2263,15 +2263,37 @@ function openIntro(n) {
   const newReqs = prev ? d.reqs.filter((t) => !prev.reqs.includes(t)) : d.reqs;
   newReqs.forEach((t) => { const r = t === "slices" ? { type: t, n: 6 } : t === "nox" ? { type: t, top: "onion" } : { type: t }; nw.push(`<span>${reqIcon(r)}คำขอใหม่ ${t === "nox" ? "ไม่ใส่บางอย่าง" : reqText(r).th}</span>`); });
   if (d.unlocks) nw.push(`<span><img src="${UI("seal-gold")}" alt="">ผ่านแล้วได้สูตร ${RECIPES[d.unlocks].th}</span>`);
+  const gv = dayOrders(n, null, guestsOpen()).find((o) => o.guest);
+  if (gv) { const gd = GUESTS[gv.cust]; nw.push(`<span><img class="dc-face" src="${imgURL("album/" + gv.cust)}" alt="">ลูกค้าพิเศษ ${gd.th} จะแวะมา</span>`); loadGuests([gv]); }
   if (G.memArm) nw.push(`<span>${STAT_ICON.eye}ภารกิจจำ: ออเดอร์แรกจะให้จำหน้าพิซซ่า</span>`);
   $("#in-new").innerHTML = nw.join("");
   $("#in-new").classList.toggle("hide", !nw.length);
   G.introDay = n;
   show("#intro"); animIn($(".intro-card"));
 }
+// batch 13: special guests unlock like the other specials (clear their level); an unlocked guest visits later levels (dayOrders)
+const guestsOpen = () => SPECIALS.filter((d) => d.guest && save.days[d.level] >= 1);
+function guestReady(id) { // one painted pose → the three mood keys; head crop measured from the sprite itself
+  const im = IMG["g-" + id + "-neutral"], def = GUESTS[id]; if (!im || !def) return false;
+  IMG["g-" + id + "-happy"] = IMG["g-" + id + "-meh"] = im;
+  if (!def.face[2]) def.face = [Math.round(im.width / 2), Math.round(im.height * 0.3), Math.round(im.height * 0.5)];
+  return true;
+}
+function loadGuests(orders) {
+  const ids = [...new Set(orders.filter((o) => o.guest).map((o) => o.cust))];
+  return loadLazy(ids.map((id) => "g-" + id + "-neutral")).then(() => ids.forEach(guestReady)).catch(() => {});
+}
 function startDay(n) {
   const def = dayDef(n), fest = activeCorner();
-  G.day = { n, def, orders: dayOrders(n, fest ? fest.id : null), i: 0, results: [], diff: withPerks(difficulty(def)) };
+  let orders = dayOrders(n, fest ? fest.id : null, guestsOpen());
+  if (orders.some((o) => o.guest && !IMG["g-" + o.cust + "-happy"])) { // sprite not here yet: fetch it, then start (falls back to regulars on failure)
+    loadGuests(orders).then(() => { if (orders.some((o) => o.guest && !guestReady(o.cust))) orders = dayOrders(n, fest ? fest.id : null); startDayWith(n, def, orders); });
+    return;
+  }
+  startDayWith(n, def, orders);
+}
+function startDayWith(n, def, orders) {
+  G.day = { n, def, orders, i: 0, results: [], diff: withPerks(difficulty(def)) };
   show("#intro", false);
   track("level_start", { level: n, replay: (save.days[n] || 0) > 0 });
   goto("order");
@@ -2609,7 +2631,7 @@ function renderAlbum() {
       <span class="al-n">${open ? `ปลดล็อกแล้ว<small>Unlocked</small>` : `<img class="al-lk" src="${UI("ui-lock")}" alt="">ปลดล็อกด่าน ${d.level}<small>Clear level ${d.level}</small>`}</span></div>`;
   }).join("");
   $("#al-list").innerHTML = `<div class="al-sec"><b>ประจำร้าน</b><small>Regulars · ${Object.keys(CUSTOMERS).filter((id) => save.met[id]).length}/${Object.keys(CUSTOMERS).length}</small></div><div class="al-grid">${reg}</div>
-    <div class="al-sec"><b>ลูกค้าพิเศษ</b><small>Specials · ผ่านด่านเพื่อพบ · clear levels to meet them</small></div><div class="al-grid">${sp}</div>
+    <div class="al-sec"><b>ลูกค้าพิเศษ</b><small>Specials · ${SPECIALS.filter((d) => save.days[d.level] >= 1).length}/${SPECIALS.length} · ผ่านด่านเพื่อพบ</small></div><div class="al-grid">${sp}</div>
     <div class="al-foot">ลูกค้าพิเศษมาเองเมื่อผ่านด่าน · ไม่มีขาย ไม่มีสุ่ม<small>Specials come by clearing levels · never sold, never random</small></div>`;
 }
 SCENES.album = {
@@ -3323,6 +3345,8 @@ function exposeHook() {
     looks: () => LOOKS.map((i) => ({ id: i.id, kind: i.kind, price: i.price, tile: i.tile, shown: !i.tile || !!IMG[tileKey(i)] })),
     get lookTab() { return lookTab; },
     goto: (sc) => goto(sc),
+    openIntro: (n) => openIntro(n), startDay: (n) => startDay(n), // batch 13 QA
+    toOrder(i) { if (G.day) { G.day.i = i; goto("order"); } return G.day && G.day.orders.map((o) => o.cust + (o.guest ? "*" : "")); },
     unlockDays(n) { for (let k = 1; k < n; k++) save.days[k] = Math.max(save.days[k] || 0, 1); persist(); },
     reactionTier,
     // v5b hooks

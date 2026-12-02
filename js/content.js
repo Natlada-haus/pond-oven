@@ -158,6 +158,40 @@ export const CUSTOMERS = {
   },
 };
 
+
+// batch 13: special guests visit levels once their level is cleared (see dayOrders). One painted pose each (cust-g-<id>.webp),
+// shared reaction lines + one own hello line. face = head crop [cx, cy, size] on the 720-px sprite.
+const GUEST_LINES = {
+  hello: [["สวัสดีจ้า! ขอ{r}สักถาดนะ", "Hello! One {R}, please."], ["แวะมาชิม{r}ร้านนี้จ้า", "Dropping by for a {R}!"],
+          ["ขอ{r}นะ หั่น {n} ชิ้นจ้า", "{R}, {n} slices please!", { req: ["slices"] }], ["มาอีกแล้ว! ถาดที่แล้วอร่อยมาก", "Back again! Last one was yummy.", { back: true }]],
+  good: [["เยี่ยมเลย!", "Lovely!"], ["หอมจัง!", "Smells great!"]],
+  oops: [["ไม่เป็นไรนะ", "No worries."], ["ค่อย ๆ ทำจ้า", "Take your time."]],
+  top: [["อร่อยที่สุดในบึงเลย!", "Best in the pond!"], ["ต้องมาอีกแน่ ๆ!", "I'll be back for sure!"]],
+  happy: [["อร่อยมาก ขอบคุณนะ!", "So tasty, thank you!"], ["ถูกปากเลยจ้า", "Just how I like it!"]],
+  neutral: [["ก็อร่อยดีนะ ขอบคุณจ้า", "Pretty good, thanks."], ["ใช้ได้ ครั้งหน้าเอาอีกนิดนะ", "Not bad, a bit more next time."]],
+  meh: [["เอ… ครั้งหน้าลองใหม่นะ", "Hmm… try again next time."], ["ยังไม่ค่อยใช่ แต่เป็นกำลังใจให้นะ", "Not quite, but I'm rooting for you."]],
+  burnt: [["แค่ก ๆ! ไหม้ไปหน่อยนะ", "Cough! A bit burnt."]],
+  spicy: [["โอ๊ย เผ็ดจ้า!", "Ouch, spicy!"]],
+};
+const GUEST_DEFS = [
+  ["sunny", "เป็ดซันนี่", "Sunny", "ทหารเรือตัวน้อย", "Little sailor", ["margherita", "cheesy"], 1.15, ["ล่องเรือมาจากอีกฝั่งบึง ขอ{r}สักถาดนะ!", "Sailed across the pond! One {R}, please!"]],
+  ["berry", "เป็ดเบอร์รี่", "Berry", "เป็ดขนฟู", "Fluffy duck", ["tomato", "pepper"], 1.1, ["ขนฟูแบบนี้ต้องคู่กับ{r}ร้อน ๆ!", "Fluffy me wants a hot {R}!"]],
+  ["moss", "เป็ดมอส", "Moss", "เป็ดใบไม้", "Leafy duck", ["basil", "veggie"], 1.05, ["มอสชอบของสีเขียว ขอ{r}นะ", "Moss loves green things. One {R}!"]],
+  ["momo", "เป็ดโมโม่", "Momo", "เป็ดแว่นนักอ่าน", "Bookish duck", ["margherita", "mushroom"], 1.0, ["อ่านเจอในตำราว่าร้านนี้อร่อย ขอ{r}จ้า", "My book says you're the best. One {R}!"]],
+  ["bobby", "เป็ดบ็อบบี้", "Bobby", "เป็ดฟ้าใส", "Sky-blue duck", ["pepper", "cheesy"], 1.1, ["บ็อบบี้วิ่งมาเลย! ขอ{r}ด่วน ๆ", "Bobby ran all the way! A {R}, quick!"]],
+  ["snowy", "เป็ดสโนวี่", "Snowy", "เป็ดโบว์ชมพู", "Pink-bow duck", ["cheesy", "margherita"], 1.2, ["ขอ{r}อุ่น ๆ ให้หายหนาวนะคะ", "A warm {R} to beat the chill, please!"]],
+  ["biscuit", "เป็ดบิสกิต", "Biscuit", "เป็ดสีขนม", "Cookie-coloured duck", ["mushroom", "margherita"], 1.0, ["กลิ่นแป้งอบหอมมาถึงรังเลย ขอ{r}นะ", "I smelled the crust from my nest! One {R}."]],
+  ["ash", "เป็ดแอช", "Ash", "เป็ดเทาขี้อาย", "Shy grey duck", ["olive", "veggie"], 0.95, ["เอ่อ… ขอ{r}ถาดนึงได้ไหมครับ", "Um… could I have a {R}, please?"]],
+  ["avocado", "เป็ดอะโวคาโด", "Avocado", "เป็ดหัวเขียว", "Green-head duck", ["veggie", "basil"], 0.9, ["บินมาไกลเลย ขอ{r}เติมแรงหน่อย", "Long flight! A {R} to refuel, please."]],
+  ["plum", "เป็ดพลัม", "Plum", "เป็ดหมวกม่วง", "Purple-hat duck", ["wizard", "olive"], 1.05, ["หมวกใบนี้บอกว่าวันนี้ต้องกิน{r}!", "My hat says it's a {R} day!"]],
+  ["rosie", "เป็ดโรซี่", "Rosie", "เป็ดดอกไม้", "Flower duck", ["tomato", "margherita"], 1.15, ["เก็บดอกไม้มาฝาก ขอ{r}นะคะ", "I brought you a flower! One {R}, please."]],
+  ["puddle", "เป็ดพัดเดิ้ล", "Puddle", "เป็ดหูฟัง", "Headphone duck", ["pepper", "knight"], 1.1, ["ฟังเพลงเพลิน ๆ หิวพอดี ขอ{r}!", "Grooving and hungry! One {R}!"]],
+];
+export const GUESTS = Object.fromEntries(GUEST_DEFS.map(([id, th, en, roleTh, roleEn, fav, pitch, own]) => [id, {
+  th, en, roleTh, roleEn, sprite: "g-" + id, face: [0, 0, 0], pitch, fav, guest: true, ...GUEST_LINES, hello: [own, ...GUEST_LINES.hello],
+}]));
+export const custDef = (id) => CUSTOMERS[id] || GUESTS[id];
+
 /** review fix: the order line always matches the order (only lines whose condition holds; a specific line wins). */
 export function helloLine(def, order, back, seed = 0) {
   const ok = (c) => !c || ((!c.top || c.top in order.need) && (!c.req || c.req.every((t) => order.reqs.some((r) => r.type === t))) && (!c.back || back));
@@ -238,7 +272,18 @@ export function buildOrder(d, cust, recipe, reqs, R) {
 }
 
 /** Orders for day n (deterministic per day → a retry replays the same customers). */
-export function dayOrders(n, festival = null) {
+export function dayOrders(n, festival = null, guests = []) {
+  const out = dayOrdersBase(n, festival);
+  // batch 13: a special guest whose level is cleared (and below this one) takes the level's last regular order (same recipe and
+  // requests). Which guest = fixed rotation by level number, so a retry replays the same guest — never random.
+  const pool = guests.filter((g) => GUESTS[g.id] && g.level < n);
+  if (pool.length && out.length >= 2) {
+    let i = out.length - 1; if (out[i].festival) i--;
+    if (i >= 1) { out[i] = { ...out[i], cust: pool[n % pool.length].id, guest: true }; }
+  }
+  return out;
+}
+function dayOrdersBase(n, festival) {
   const d = dayDef(n), R = rng(n * 7919 + 13);
   if (d.fixed) return d.fixed.map(([c, rec, reqs]) => buildOrder(d, c, rec, (reqs || []).map((q) => ({ ...q })), R));
   const out = [];
@@ -364,6 +409,19 @@ export const SPECIALS = [
   { id: "clover", th: "เป็ดใบโคลเวอร์", en: "Clover duck", level: 10 },
   { id: "rain", th: "เป็ดก้อนเมฆฝน", en: "Rain-cloud duck", level: 13 },
   { id: "bubble", th: "เป็ดฟองสบู่", en: "Bubble duck", level: 16, mystery: true },
+  // batch 13: 12 special guests (extra, on top of the 6 above). Same rule: unlocked by clearing the level, never sold, never random.
+  { id: "sunny", th: "เป็ดซันนี่", en: "Sunny", level: 2, guest: true },
+  { id: "berry", th: "เป็ดเบอร์รี่", en: "Berry", level: 4, guest: true },
+  { id: "moss", th: "เป็ดมอส", en: "Moss", level: 6, guest: true },
+  { id: "momo", th: "เป็ดโมโม่", en: "Momo", level: 8, guest: true },
+  { id: "bobby", th: "เป็ดบ็อบบี้", en: "Bobby", level: 9, guest: true },
+  { id: "snowy", th: "เป็ดสโนวี่", en: "Snowy", level: 11, guest: true },
+  { id: "biscuit", th: "เป็ดบิสกิต", en: "Biscuit", level: 12, guest: true },
+  { id: "ash", th: "เป็ดแอช", en: "Ash", level: 14, guest: true },
+  { id: "avocado", th: "เป็ดอะโวคาโด", en: "Avocado", level: 15, guest: true },
+  { id: "plum", th: "เป็ดพลัม", en: "Plum", level: 17, guest: true },
+  { id: "rosie", th: "เป็ดโรซี่", en: "Rosie", level: 18, guest: true },
+  { id: "puddle", th: "เป็ดพัดเดิ้ล", en: "Puddle", level: 20, guest: true },
 ];
 
 // ── v6 stage 2: play-reward outfits. Locked until the condition is met (never bought with coins); the unlock shows on the tile.

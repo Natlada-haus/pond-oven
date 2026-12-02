@@ -1021,7 +1021,7 @@ small { font-weight: 400; }
 .al-sec { display: flex; align-items: baseline; gap: 8px; margin: 8px 4px 6px; flex-wrap: wrap; }
 .al-sec b { font-weight: 400; font-size: 17px; }
 .al-sec small { font-size: 11px; }
-.al-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.al-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .al-card { background: #FFF6E4; border: 1.5px solid var(--line-s); border-radius: 14px; padding: 6px 4px 7px; text-align: center; line-height: 1.35; }
 .al-card .al-art { display: block; height: 96px; border-radius: 10px; overflow: hidden; }
 .al-card .al-art img { width: 100%; height: 100%; object-fit: contain; }
@@ -1033,6 +1033,7 @@ small { font-weight: 400; }
 .al-card .al-n small { font-size: 11px; }
 .al-card.off .al-n { color: #9A7A64; }
 .al-lk { width: 13px; height: 13px; vertical-align: -2px; margin-right: 2px; }
+.al-card.sp .al-n { white-space: nowrap; letter-spacing: -.2px; font-size: 11px; } .al-card.sp .al-lk { width: 12px; height: 12px; margin-right: 1px; } /* batch 13: «ปลดล็อกด่าน 10» on one line → every Specials row is the same height */
 .al-foot { text-align: center; font-size: 11.5px; line-height: 1.4; opacity: .75; margin: 12px 6px 0; }
 .here .hc.human img { width: 30px; height: 36px; left: 0; }
 body.rm .crt-i, body.rm .cr-sw .sw { transition: none; }

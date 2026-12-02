@@ -33,6 +33,8 @@ LOOKS.forEach((it) => {
 });
 LOOK_TABS.forEach((t) => { LAZY["chef/t-ico-" + t.k] = `chef/t-${({ hair: "hair", hat: "hat", top: "top", bottom: "bot", shoes: "shoes", acc: "acc" })[t.k]}-${t.ico}.webp`; });
 SPECIALS.forEach((d) => { LAZY["album/" + d.id] = `album/${d.id}.webp`; });
+// batch 13: special-guest customer sprites (one pose each), fetched when a level with a guest is opened
+SPECIALS.forEach((d) => { if (d.guest) LAZY[`g-${d.id}-neutral`] = `cust-g-${d.id}.webp`; });
 
 export const IMG = {};
 export const TOP = {}; // type → { img: canvas (sprite, max side = TOP_PX), sh: shadow canvas, w, h }
