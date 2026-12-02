@@ -342,7 +342,7 @@ export const LOOKS = [
   { id: "c-apron-rose", kind: "c-top", th: "ผ้ากันเปื้อนชมพู", en: "Rose apron", price: 120, tile: "item-08", cosmetic: true },
   { id: "c-shirt-stripe", kind: "c-top", th: "เสื้อลายทาง", en: "Striped shirt", price: 100, tile: "item-09", cosmetic: true },
   // c-pants-roll has no tile on the item sheet (row 3 = houndstooth, shorts, black, skirt, check): shown as a label tile
-  { id: "c-pants-roll", kind: "c-bottom", th: "ขาพับเดิม", en: "Rolled (default)", price: 0, tile: null, cosmetic: true },
+  { id: "c-pants-roll", kind: "c-bottom", th: "ชุดเดิม", en: "Default", price: 0, tile: null, cosmetic: true },
   { id: "c-shorts-brown", kind: "c-bottom", th: "กางเกงขาสั้น", en: "Brown shorts", price: 100, tile: "item-11", cosmetic: true },
   { id: "c-pants-black", kind: "c-bottom", th: "กางเกงดำ", en: "Black trousers", price: 120, tile: "item-12", cosmetic: true },
   { id: "c-skirt-cream", kind: "c-bottom", th: "กระโปรงครีม", en: "Cream skirt", price: 120, tile: "item-13", cosmetic: true },
