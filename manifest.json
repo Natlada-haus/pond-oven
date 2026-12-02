@@ -1,7 +1,7 @@
 {
-  "name": "Pond Oven — ร้านพิซซ่าริมบึงของเชฟเป็ด",
+  "name": "Pond Oven — ร้านพิซซ่าริมบึง ของเพื่อน ๆ เป็ด",
   "short_name": "Pond Oven",
-  "description": "เกมทำพิซซ่าน่ารัก ๆ กับเชฟเป็ด · A cozy duck pizza-making game.",
+  "description": "แต่งตัวเชฟของคุณ แล้วอบพิซซ่าให้ลูกค้าเป็ดริมบึง · Dress your chef and bake pizzas for the ducks by the pond.",
   "lang": "th",
   "start_url": "./",
   "scope": "./",

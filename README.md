@@ -1,6 +1,6 @@
 # Pond Oven
 
-ร้านพิซซ่าริมบึงของเชฟเป็ด · A cozy duck pizza shop (mobile web, portrait)
+ร้านพิซซ่าริมบึง ของเพื่อน ๆ เป็ด · Dress your chef and bake pizzas for the ducks by the pond (mobile web, portrait)
 
 Art made with AI image tools (Codex CLI image_generation), hand-drawn style, adjusted −15% orange.
 
