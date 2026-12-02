@@ -179,7 +179,7 @@ function resize() {
   // play area between the instruction card (top) and the bowls / bottom bar
   const topY = st + 162, botY = sb + 168;
   L.px = 188; L.py = Math.round((topY + H - botY) / 2);
-  L.R = Math.max(96, Math.min(122, Math.floor((H - botY - topY) / 2 - 4)));
+  L.R = Math.max(96, Math.min(136, Math.floor((H - botY - topY) / 2 - 4))); // polish-1202: a bigger, more appetising pizza
   L.trayY = H - sb - 112;
   layoutTrays();
   document.documentElement.style.setProperty("--toast", Math.round(L.py - 36) + "px");
@@ -228,7 +228,19 @@ function bg(name) {
   g.setTransform(k * G.s, 0, 0, k * G.s, k * G.ox, k * G.oy);
   g.imageSmoothingQuality = "high";
   const L = G.L;
-  if (name === "table") { const r = L.bgTable; g.drawImage(IMG["bg-table"], r.x, r.y, r.w, r.h); }
+  if (name === "table") {
+    // polish-1202 (batch 4/8): the prep steps keep the painted shop around them — the shop scene (softly dimmed) behind,
+    // the painted prep table (cloth, rolling pin, basil, lamp) fitted to the width under the pizza, its ends feathered.
+    const e = extents(), rs = L.bgShop, im = IMG["bg-table"];
+    g.drawImage(IMG["bg-shop"], rs.x, rs.y, rs.w, rs.h);
+    g.fillStyle = "rgba(90,45,25,.22)"; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
+    const k = 402 / im.width, w = im.width * k, h = im.height * k, x = 195 - w / 2, y = Math.round(L.py - h * 0.6);
+    const tc = makeCanvas(Math.ceil(w), Math.ceil(h)), tg = tc.getContext("2d"); tg.imageSmoothingQuality = "high"; tg.drawImage(im, 0, 0, w, h);
+    tg.globalCompositeOperation = "destination-in";
+    const fg = tg.createLinearGradient(0, 0, 0, h); fg.addColorStop(0, "rgba(0,0,0,0)"); fg.addColorStop(0.07, "#000"); fg.addColorStop(0.93, "#000"); fg.addColorStop(1, "rgba(0,0,0,0)");
+    tg.fillStyle = fg; tg.fillRect(0, 0, w, h);
+    g.save(); g.shadowColor = "rgba(60,25,10,.35)"; g.shadowBlur = 18; g.drawImage(tc, x, y); g.restore();
+  }
   else if (name === "shop") { const r = L.bgShop; g.drawImage(IMG["bg-shop"], r.x, r.y, r.w, r.h); }
   else if (name === "counter") { // counter + items layer, drawn over the customer
     const r = L.bgShop, im = IMG["bg-shop-front"];
@@ -869,7 +881,7 @@ function enterScene(name) {
   (UI_SETS[name] || []).forEach((id) => show(id, true));
   $("#btn-done").classList.remove("pulse");
   // coin pill opens the shop only from calm screens (never mid-pizza)
-  $("#coins").classList.toggle("tappable", ["title", "cookbook", "dayend"].includes(name));
+  $("#coins").classList.add("tappable"); // polish-1202 (batch 5): the coin pill answers a tap on every screen
   $("#coins").classList.toggle("zero", save.coins <= 0 && !["serve", "result", "shop"].includes(name));
   show("#timer", STEP_SCENES.includes(name) && !!(G.day && G.day.def.time));
   if (G.tut) tutHide();
@@ -2054,7 +2066,11 @@ SCENES.result = {
     flyCoins($("#r-score .r-c"), s.pay, starsEnd - 120);
     if (s.stars >= 1) setTimeout(() => { if (G.scene === "result") slowConfetti(); }, 700);
     const lab = { dough: "แป้ง", sauce: "ซอส", cheese: "ชีส", toppings: "ท็อปปิ้ง", bake: "อบ", slice: "หั่น" };
-    let html = Object.keys(WEIGHTS).map((k) => `<span>${lab[k]} <b>${Math.round(s.parts[k] * 100)}</b></span>`).join("");
+    // polish-1202 (batch 5): fewer, bigger pills — all great = one pill; otherwise the best step + up to two to practise
+    const ks = Object.keys(WEIGHTS).sort((a, b) => s.parts[a] - s.parts[b]), pc = (k) => Math.round(s.parts[k] * 100);
+    const weak = ks.filter((k) => pc(k) < 90).slice(0, 2), best = ks[ks.length - 1];
+    let html = !weak.length ? `<span class="rb ok">ทุกขั้นเยี่ยม <b>${Math.round(ks.reduce((a, k) => a + pc(k), 0) / ks.length)}</b></span>`
+      : `<span class="rb ok">เก่งสุด: ${lab[best]} <b>${pc(best)}</b></span>` + weak.map((k) => `<span class="rb">ฝึก${lab[k]} <b>${pc(k)}</b></span>`).join("");
     const extra = [];
     for (const t in s.off) extra.push(`<span class="bad"><img src="${G.toppingIcons[t]}" alt="">นอกสูตร ${TOPPINGS[t].th} ×${s.off[t]}</span>`);
     s.reqs.forEach((q) => extra.push(`<span class="${q.ok ? "ok" : "bad"}">${reqIcon(q.r)}${reqText(q.r).th}${q.ok ? " ทำได้" : `: ${reqMissWhy(q)} −${REQ_PENALTY}`}</span>`));
@@ -2399,7 +2415,7 @@ const equippedId = (kind) => (kind === "decor" ? save.decorEq : save[kind]);
 function slotHTML(kind) {
   const it = shopItem(equippedId(kind)) || shopItem(kind === "decor" ? "decor-none" : kind + "-classic"), t = tierOf(save, it.id);
   const line = PERKS[it.id] ? `${STAT_ICON[PERKS[it.id].ico]}<em>${perkLine(it.id, t).replace(/^[^+−\d]*/, "")}</em>` : `<em>${it.price ? "ของแต่งสวย" : "ของเริ่มต้น"}</em>`;
-  return `<div class="slot">${it.img || kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty"><img src="${imgURL("ui/ui-tabL")}" alt=""></span>`}<span><b>${it.th}</b><span class="sl">${line}</span></span></div>`;
+  return `<div class="slot">${it.img || kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty"><img src="${imgURL("ui/ico-empty")}" alt=""></span>`}<span><b>${it.th}</b><span class="sl">${line}</span></span></div>`;
 }
 // loop r1: one atmosphere line per cosmetic card ("ไม่มีพลัง" is said once in the tab header instead of on every row)
 const SHOP_MOOD = {
@@ -2440,7 +2456,7 @@ function renderShop() {
     else if (!on) btn = `<button class="buy use" data-id="${it.id}" data-a="wear">ใส่</button>`;
     else if (P && t < 3) btn = `<button class="buy up${save.coins < P.cost[t] ? " poor" : ""}" data-id="${it.id}" data-a="up">อัปขั้น ${t + 1}<small><i class="coin"></i>${P.cost[t]}</small></button>`;
     else btn = `<button class="buy on" data-id="${it.id}" data-a="none">${P ? "ขั้นสูงสุด" : "ใส่อยู่"}</button>`;
-    const img = it.img || it.kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty big"></span>`;
+    const img = it.img || it.kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty big"><img src="${imgURL("ui/ico-empty")}" alt=""></span>`;
     return `<div class="prow${on ? " on" : ""}">${img}<div class="pt"><b>${it.th} ${pips}</b><span class="eff">${eff}</span></div>${btn}</div>`;
   };
   const hd = SHOP_HEAD[shopTab];
@@ -3131,7 +3147,13 @@ function wireUI() {
   wireBtn("#btn-share-close", () => show("#sharebox", false));
   wireBtn("#btn-share-go", () => { track("share_tap", { step: "send" }); doShare(); });
   wireBtn("#btn-gear", () => openSettings());
-  wireBtn("#coins", () => { if ($("#coins").classList.contains("tappable")) { G.shopBack = G.scene; goto("shop"); } });
+  wireBtn("#coins", () => {
+    if (["title", "cookbook", "dayend"].includes(G.scene)) { G.shopBack = G.scene; goto("shop"); return; }
+    // mid-level: a small tip under the pill (never over the card), the shop opens after the level
+    let t = $("#coin-tip"); if (!t) { t = document.createElement("div"); t.id = "coin-tip"; $("#hud").appendChild(t); }
+    t.textContent = `มี ${save.coins} เหรียญ · ไปร้านเครื่องมือได้หลังจบด่าน`; t.classList.remove("hide"); animIn(t);
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hide"), 1800);
+  });
   wireBtn("#btn-shop-t", () => { G.shopBack = "title"; goto("shop"); });
   // v5c creator + customer book
   wireBtn("#btn-creator-t", () => { G.creatorBack = "title"; goto("creator"); });
