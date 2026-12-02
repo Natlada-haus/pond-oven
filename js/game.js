@@ -160,7 +160,7 @@ let minTextS = 1;
 function minText(s) {
   const want = s < 0.995 ? Math.min(13, 12 / s) : 0; if (want === minTextS) return; minTextS = want;
   for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; }
-    for (const r of rules) { const st = r.style; if (!st || !st.fontSize) continue;
+    for (const r of rules) { const st = r.style; if (!st || !st.fontSize || /\.al-n\b/.test(r.selectorText || "")) continue; // one-line album names keep their size
       if (st.__fs == null) { const m = /^(\d+(?:\.\d+)?)px$/.exec(st.fontSize); st.__fs = m && +m[1] >= 11.5 && +m[1] < 12.95 ? st.fontSize : ""; }
       if (!st.__fs) continue;
       st.setProperty("font-size", want ? Math.max(parseFloat(st.__fs), want).toFixed(2) + "px" : st.__fs, st.getPropertyPriority("font-size")); } }
