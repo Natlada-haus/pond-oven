@@ -2664,7 +2664,7 @@ let lookTab = "hair";
 const LOOK_SLOT = Object.fromEntries(LOOK_TABS.map((t) => [t.kind, t.k]));
 const COIN_IMG = () => UI("ui-coin");
 function crLayout() {
-  const H = G.H, sb = G.sb, st = G.st, panelH = Math.round(clamp(H - sb - st - 430, 296, 384)), panelTop = Math.round(H - sb - panelH + 14), skinTop = panelTop - 56;
+  const H = G.H, sb = G.sb, st = G.st, panelH = Math.round(clamp(H - sb - st - 430, 352, 384)) /* polish-1202: ≥ 352 so two full tile rows always show (tablets: no half row under a fade) */, panelTop = Math.round(H - sb - panelH + 14), skinTop = panelTop - 56;
   const e = extents(), k = Math.max(390 / 1024, (e.x1 - e.x0) / 1024, (panelTop + 24 - e.y0) / 1536); // polish-1202: the stage covers the full width (tablets: no flat band at the side)
   const x = clamp(195 - 500 * k, e.x1 - 1024 * k, e.x0), y = e.y0;
   // the chef: as painted on the rug when there is room; on short screens smaller, feet just above the skin row
