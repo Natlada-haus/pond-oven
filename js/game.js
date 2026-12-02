@@ -2198,9 +2198,9 @@ function renderCookbook(anim) {
     <button class="cb-rb" id="cb-tasks" style="right:64px;top:${G.st + 4}px" aria-label="royal decrees"><img src="${UI("ui-tasks")}" alt="">${questBadge()}</button>
     <button class="cb-rb" id="cb-cog" style="right:12px;top:${G.st + 4}px" aria-label="settings"><img src="${UI("ui-cog")}" alt=""></button>${coinHTML}`;
   h += `<div class="cb-page" style="left:${Lt.left}px;top:${Lt.pageTop}px;width:${Lt.pw}px;height:${Lt.ph}px"><canvas id="cb-cv"></canvas></div>`;
-  h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(64 * k)}px">
+  h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(64 * k)}px;padding:${(5 * k).toFixed(1)}px ${(16 * k).toFixed(1)}px">
     <b class="ink" style="font-size:${(17 * k).toFixed(1)}px">ตำราพิซซ่าของราชาเป็ด</b>
-    <span class="ink" style="font-size:${Math.max(11, 11 * k).toFixed(1)}px">เล่ม 1 · หมู่บ้านเป็ด · <img src="${UI("ui-star")}" alt=""> ${levelStars()}/60 · ดูชั้นตำรา</span></button>`;
+    <span class="ink" style="font-size:${Math.max(11, 11 * k).toFixed(1)}px">${k < 0.95 ? "เล่ม 1 · " : "เล่ม 1 · หมู่บ้านเป็ด · "}<img src="${UI("ui-star")}" alt=""> ${levelStars()}/60${k < 0.8 ? "" : " · ดูชั้นตำรา"}</span></button>`;
   for (let i = 0; i < 5; i++) {
     const n = firstN + i, L = LV(n), z = ZONES[i], x = Lt.left + (z.node[0] / 1024) * Lt.pw, y = Lt.pageTop + (z.node[1] / 1536) * Lt.ph;
     const stt = levelState(n), stars = save.days[n] || 0;
