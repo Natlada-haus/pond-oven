@@ -652,16 +652,50 @@ function chefArt(look) {
           hg.putImageData(id, 0, 0);
           if (/bun|pony/.test(k)) { // polish-1202: a bun / tail under a hat peeks out below the brim (behind the head) instead of vanishing
             const oc = makeCanvas(W, YM), og = oc.getContext("2d", { willReadFrequently: true }); og.drawImage(srcs[i], 0, 0, W, H);
-            const od = og.getImageData(0, 0, W, YM), o = od.data, cx = (x0 + x1) / 2, hw = (x1 - x0) * 0.2;
-            let py0 = YM, py1 = -1, px0 = W, px1 = -1;
-            for (let y = 0; y < YM; y++) for (let x = 0; x < W; x++) { const q = (y * W + x) * 4;
-              if (o[q + 3] > 30 && d[q + 3] < o[q + 3] * 0.5 && Math.abs(x - cx) > hw) { if (y < py0) py0 = y; if (y > py1) py1 = y; if (x < px0) px0 = x; if (x > px1) px1 = x; } else o[q + 3] = 0; }
-            if (py1 - py0 > 8) {
-              let brim = 0, hb = 0;
-              for (let x = 0; x < W; x++) for (let y = YM - 1; y >= 0; y--) if (hd[(y * W + x) * 4 + 3] > 40) { if (x >= px0 && x <= px1) brim = Math.max(brim, y); hb = Math.max(hb, y); break; }
-              const dy = Math.max(0, (brim || hb) - py0 - (py1 - py0) * 0.45);
-              og.putImageData(od, 0, 0); under = { c: oc, dy: Math.round(dy) };
+            const od = og.getImageData(0, 0, W, YM), o = od.data;
+            let hx0 = W, hx1 = -1; for (let y = 0; y < YM; y++) for (let x = 0; x < W; x++) if (o[(y * W + x) * 4 + 3] > 30) { if (x < hx0) hx0 = x; if (x > hx1) hx1 = x; }
+            const bun = /bun/.test(k), cx = bun ? (hx0 + hx1) / 2 : (x0 + x1) / 2, hw = bun ? (hx1 - hx0) * 0.22 : (x1 - x0) * 0.2, keep = new Uint8Array(W * YM); let dyAll = 0, any = false;
+            const brimAt = (xa, xb) => { let m = 0; for (let x = Math.max(0, xa); x <= Math.min(W - 1, xb); x++) for (let y = YM - 1; y >= 0; y--) if (hd[(y * W + x) * 4 + 3] > 40) { m = Math.max(m, y); break; } return m; };
+            for (const side of [-1, 1]) { // each bun / the tail separately
+              let c0 = YM, c1 = -1, n = 0, nc = 0, a0 = W, a1 = -1;
+              for (let y = 0; y < YM; y++) for (let x = 0; x < W; x++) { if ((x - cx) * side <= hw) continue; const q = (y * W + x) * 4; if (o[q + 3] <= 30) continue;
+                if (d[q + 3] < o[q + 3] * 0.5) { nc++; if (y < c0) c0 = y; if (y > c1) c1 = y; if (x < a0) a0 = x; if (x > a1) a1 = x; } }
+              if (c1 - c0 < 8) continue;
+              if (bun) { // the whole bun (from its top down to the lowest cut row) moves below the brim; its leftover wedges leave the hair
+                let b0 = YM; for (let y = 0; y <= c1; y++) for (let x = 0; x < W; x++) if ((x - cx) * side > hw && o[(y * W + x) * 4 + 3] > 30) { b0 = Math.min(b0, y); n++; }
+                if (nc < Math.max(120, n * 0.03)) continue; // untouched by the hat: leave it as drawn (any real cut moves the whole bun — no flat-topped buns)
+                // the bun's own bottom: rows below its widest point until it necks in (side hair below is not the bun)
+                let mw = 0, my = b0, bEnd = c1;
+                for (let y = b0; y < YM; y++) { let w = 0; for (let x = 0; x < W; x++) if ((x - cx) * side > hw && o[(y * W + x) * 4 + 3] > 30) w++;
+                  if (w > mw) { mw = w; my = y; } else if (y > my && w < mw * 0.55) { bEnd = Math.max(c1, y); break; } }
+                let sx = 0, sn = 0; for (let x = 0; x < W; x++) if ((x - cx) * side > hw && o[(my * W + x) * 4 + 3] > 30) { sx += x; sn++; }
+                const bR = mw * 0.56, bcx = sn ? sx / sn : cx + side * (hw + mw / 2), bcy = b0 + mw * 0.5; // the round bun itself (no strand hanging off it)
+                for (let y = 0; y <= Math.max(c1 + 2, bEnd) && y < YM; y++) for (let x = 0; x < W; x++) if ((x - cx) * side > hw) { const q = y * W + x; if (y < bEnd - 1 || y <= c1 + 2) { if (o[q * 4 + 3] > 30 && y < bEnd - 1 && (x - bcx) ** 2 + (y - bcy) ** 2 < bR * bR) keep[q] = 1; d[q * 4 + 3] = 0; } }
+                c1 = bEnd;
+                const br = brimAt(a0 - 10, a1 + 10); dyAll = Math.max(dyAll, br - b0 - (c1 - b0) * 0.55); any = true;
+              } else { // the tail: only its cut top slides down under the brim
+                for (let y = c0; y <= c1; y++) for (let x = 0; x < W; x++) if ((x - cx) * side > hw) { const q = y * W + x; if (o[q * 4 + 3] > 30 && d[q * 4 + 3] < o[q * 4 + 3] * 0.5) keep[q] = 1; }
+                const br = brimAt(a0, a1); dyAll = Math.max(dyAll, br - c0 - (c1 - c0) * 0.45); any = true; }
             }
+            if (any && bun) { // leftover locks the bun move cut loose (a stub under the ear) leave the hair too
+              const lb = new Int32Array(W * YM).fill(-1), sz = [], st = []; let mx = 0;
+              for (let p0 = 0; p0 < W * YM; p0++) { if (d[p0 * 4 + 3] < 30 || lb[p0] >= 0) continue; const l = sz.length; let n = 0; lb[p0] = l; st.push(p0);
+                while (st.length) { const q = st.pop(); n++; const qx = q % W, qy = (q - qx) / W;
+                  for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = qx + ax, ny = qy + ay; if (nx < 0 || ny < 0 || nx >= W || ny >= YM) continue; const r = ny * W + nx; if (d[r * 4 + 3] >= 30 && lb[r] < 0) { lb[r] = l; st.push(r); } } }
+                sz.push(n); mx = Math.max(mx, n); }
+              const reach = new Uint8Array(sz.length); for (let x = 0; x < W; x++) { const l = lb[(YM - 1) * W + x]; if (l >= 0) reach[l] = 1; }
+              for (let q = 0; q < W * YM; q++) { const l = lb[q]; if (l >= 0 && !reach[l] && sz[l] < mx * 0.08 && Math.abs(q % W - cx) > hw) d[q * 4 + 3] = 0;
+                else if (l < 0 && d[q * 4 + 3] > 0 && Math.abs(q % W - cx) > hw) { const qx = q % W, qy = (q - qx) / W; let near = -1; for (let ay = -2; ay <= 2 && near < 0; ay++) for (let ax = -2; ax <= 2; ax++) { const nx = qx + ax, ny = qy + ay; if (nx >= 0 && ny >= 0 && nx < W && ny < YM && lb[ny * W + nx] >= 0) { near = lb[ny * W + nx]; break; } } if (near >= 0 && !reach[near] && sz[near] < mx * 0.08) d[q * 4 + 3] = 0; } }
+            }
+            if (any && bun) { // only each bun's main blob moves (no stray strands / stubs under the ear)
+              const lb = new Int32Array(W * YM).fill(-1), sz = [], sd = [], st = [];
+              for (let p0 = 0; p0 < W * YM; p0++) { if (!keep[p0] || lb[p0] >= 0) continue; const l = sz.length; let n = 0; lb[p0] = l; st.push(p0);
+                while (st.length) { const q = st.pop(); n++; const qx = q % W, qy = (q - qx) / W;
+                  for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = qx + ax, ny = qy + ay; if (nx < 0 || ny < 0 || nx >= W || ny >= YM) continue; const r = ny * W + nx; if (keep[r] && lb[r] < 0) { lb[r] = l; st.push(r); } } }
+                sz.push(n); sd.push((p0 % W) < cx ? 0 : 1); }
+              const best = [-1, -1]; sz.forEach((n, l) => { if (best[sd[l]] < 0 || n > sz[best[sd[l]]]) best[sd[l]] = l; });
+              for (let q = 0; q < W * YM; q++) if (keep[q] && lb[q] !== best[0] && lb[q] !== best[1]) keep[q] = 0; }
+            if (any) { for (let q = 0; q < W * YM; q++) if (!keep[q]) o[q * 4 + 3] = 0; og.putImageData(od, 0, 0); hg.putImageData(id, 0, 0); under = { c: oc, dy: Math.round(Math.max(0, dyAll)) }; }
           }
         }
       } catch (e) { /* ignore */ }
