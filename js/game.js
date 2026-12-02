@@ -462,10 +462,10 @@ function drawChefBadge(c, d, lift = 0) {
   const gr = c.createRadialGradient(cx, cy - R * 0.3, R * 0.2, cx, cy, R); gr.addColorStop(0, "#FFF6E4"); gr.addColorStop(1, "#F1D9B4");
   c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fillStyle = gr; c.fill();
   c.clip();
-  const W = art.width, H = art.height, sw = W * 0.7, sh = sw * 1.02, sx = (W - sw) / 2, sy = H * 0.005;
-  const k = (2 * R + 6) / sw, sq = 1 + (d.sq || 0) * 0.5;
+  const W = art.width, H = art.height, sw = W * 0.84, sh = sw * 1.08, sx = (W - sw) / 2, sy = 0; // hat tip to shoulders
+  const k = 1.86 * R / sw, sq = 1 + (d.sq || 0) * 0.5;
   c.translate(cx, cy + R + 2); c.scale(1 / sq, sq);
-  c.drawImage(art, sx, sy, sw, sh, -sw * k / 2, -sh * k + 6, sw * k, sh * k);
+  c.drawImage(art, sx, sy, sw, sh, -sw * k / 2, -2 * R + 3, sw * k, sh * k);
   c.restore();
   c.save(); c.beginPath(); c.arc(cx, cy, R + 0.5, 0, TAU); c.lineWidth = 2; c.strokeStyle = "#5A3A2E"; c.stroke();
   c.beginPath(); c.arc(cx, cy, R + 4, 0, TAU); c.lineWidth = 1.5; c.strokeStyle = "#5A3A2E"; c.stroke();
