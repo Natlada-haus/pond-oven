@@ -443,10 +443,34 @@ function drawDuckS(c, d, shadow = true) {
   const hopY = d.hop > 0 ? Math.sin((1 - d.hop / 0.45) * Math.PI) * 26 : 0;
   // fake blink = tiny vertical squash; quack = flap spring drives a quick stretch + wiggle
   const sq = d.sq + (d.walking || rm ? 0 : Math.sin(d.t * TAU / 2.6) * 0.018) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
+  if (d.peek) { drawChefBadge(c, d, bob + hopY); return; }
   drawDuckSprite(c, duckImg(d), {
     x: d.x, y: d.y, h: duckH(d), lift: bob + hopY, sq, shadow, hat: d.look.sprite === "chef" ? hatImg() : null,
     tilt: d.tilt + Math.sin(d.t * 18) * d.mouth * 0.035 + (d.mood === "meh" ? -0.03 : 0),
   });
+}
+// polish-1202: the corner chef is a clean, intentional bust in a round wooden frame (no figure cut at the thighs by the screen edge
+// or half-hidden behind a panel). Sits just above the bottom safe area in the peek's corner; bobs a touch on a happy hop.
+const BADGE_R = 44;
+function drawChefBadge(c, d, lift = 0) {
+  const art = duckImg(d); if (!art) return;
+  const R = BADGE_R, left = d.x < 195, cx = left ? R + 12 : 390 - R - 12, cy = G.H - G.sb - R - 16 - lift * 0.5;
+  c.save();
+  c.shadowColor = "rgba(60,25,10,.35)"; c.shadowBlur = 8; c.shadowOffsetY = 3;
+  c.beginPath(); c.arc(cx, cy, R + 4, 0, TAU); c.fillStyle = "#8A5A3A"; c.fill();
+  c.shadowColor = "transparent";
+  const gr = c.createRadialGradient(cx, cy - R * 0.3, R * 0.2, cx, cy, R); gr.addColorStop(0, "#FFF6E4"); gr.addColorStop(1, "#F1D9B4");
+  c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fillStyle = gr; c.fill();
+  c.clip();
+  const W = art.width, H = art.height, sw = W * 0.7, sh = sw * 1.02, sx = (W - sw) / 2, sy = H * 0.005;
+  const k = (2 * R + 6) / sw, sq = 1 + (d.sq || 0) * 0.5;
+  c.translate(cx, cy + R + 2); c.scale(1 / sq, sq);
+  c.drawImage(art, sx, sy, sw, sh, -sw * k / 2, -sh * k + 6, sw * k, sh * k);
+  c.restore();
+  c.save(); c.beginPath(); c.arc(cx, cy, R + 0.5, 0, TAU); c.lineWidth = 2; c.strokeStyle = "#5A3A2E"; c.stroke();
+  c.beginPath(); c.arc(cx, cy, R + 4, 0, TAU); c.lineWidth = 1.5; c.strokeStyle = "#5A3A2E"; c.stroke();
+  c.beginPath(); c.arc(cx, cy, R - 2.5, Math.PI * 1.1, Math.PI * 1.6); c.lineWidth = 2; c.strokeStyle = "rgba(255,250,236,.7)"; c.stroke();
+  c.restore();
 }
 function quackDuck(d, happy = true) {
   d.mouth = 1; d.sqv += happy ? -3.5 : -1.5; d.flapV += happy ? 9 : 3;
@@ -576,6 +600,7 @@ function chefArt(look) {
         g.globalCompositeOperation = "destination-out"; g.drawImage(mc, 0, 0); g.globalCompositeOperation = "source-over"; }
     } catch (e) { /* ignore */ }
   }
+  let under = null;
   keys.forEach((k, i) => {
     if (k === "-") return;
     if (LAYER_ORDER[i] === "hair" && hatK !== "-" && !/bandana/.test(hatK) && !/afro/.test(k)) { // a big afro keeps its full volume: the hat sits in it (no notch) // hair under a hat: nothing of it above the hat's crown line
@@ -610,12 +635,26 @@ function chefArt(look) {
             if (l >= 0) { if (drop[l]) d[p0 * 4 + 3] = 0; }
             else if (d[p0 * 4 + 3] > 0) { const qx = p0 % W, qy = (p0 - qx) / W; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const nx = qx + dx, ny = qy + dy; if (nx >= 0 && ny >= 0 && nx < W && ny < YM) { const m = lab[ny * W + nx]; if (m >= 0 && drop[m]) { d[p0 * 4 + 3] = 0; dy = 9; break; } } } } }
           hg.putImageData(id, 0, 0);
+          if (/bun|pony/.test(k)) { // polish-1202: a bun / tail under a hat peeks out below the brim (behind the head) instead of vanishing
+            const oc = makeCanvas(W, YM), og = oc.getContext("2d", { willReadFrequently: true }); og.drawImage(srcs[i], 0, 0, W, H);
+            const od = og.getImageData(0, 0, W, YM), o = od.data, cx = (x0 + x1) / 2, hw = (x1 - x0) * 0.2;
+            let py0 = YM, py1 = -1, px0 = W, px1 = -1;
+            for (let y = 0; y < YM; y++) for (let x = 0; x < W; x++) { const q = (y * W + x) * 4;
+              if (o[q + 3] > 30 && d[q + 3] < o[q + 3] * 0.5 && Math.abs(x - cx) > hw) { if (y < py0) py0 = y; if (y > py1) py1 = y; if (x < px0) px0 = x; if (x > px1) px1 = x; } else o[q + 3] = 0; }
+            if (py1 - py0 > 8) {
+              let brim = 0, hb = 0;
+              for (let x = 0; x < W; x++) for (let y = YM - 1; y >= 0; y--) if (hd[(y * W + x) * 4 + 3] > 40) { if (x >= px0 && x <= px1) brim = Math.max(brim, y); hb = Math.max(hb, y); break; }
+              const dy = Math.max(0, (brim || hb) - py0 - (py1 - py0) * 0.45);
+              og.putImageData(od, 0, 0); under = { c: oc, dy: Math.round(dy) };
+            }
+          }
         }
       } catch (e) { /* ignore */ }
       g.drawImage(hc, 0, 0); return;
     }
     draw(k, i);
   });
+  if (under) { g.globalCompositeOperation = "destination-over"; g.drawImage(under.c, 0, under.dy); g.globalCompositeOperation = "source-over"; }
   return (chefArtCache[key] = c);
 }
 const shoeRowCache = new WeakMap();
