@@ -1756,7 +1756,7 @@ function drawGauge(c) {
     c.strokeStyle = "#1E6A5C"; c.lineWidth = 2.5; c.lineCap = "round";
     c.beginPath(); c.moveTo(ax, ty + 6); c.lineTo(ax, ty); c.lineTo(bx2, ty); c.lineTo(bx2, ty + 6); c.stroke();
     const mx = (ax + bx2) / 2;
-    c.font = '700 15px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.textBaseline = "alphabetic";
+    c.font = '400 15px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.textBaseline = "alphabetic";
     const tw = c.measureText("กรอบ").width, lw = tw + 26;
     c.fillStyle = PAL.cream; rr(c, mx - lw / 2, ty - 27, lw, 22, 11); c.fill(); c.strokeStyle = "#1E6A5C"; c.lineWidth = 2; c.stroke();
     // little flame
@@ -1774,7 +1774,7 @@ function drawGauge(c) {
   if (G.ov && G.ov.phase === "bake" && P.bake > Z.hi && P.bake < BAKE.burnt) {
     const a = reduced() ? 0.9 : 0.55 + 0.4 * Math.abs(Math.sin(G.t * 9)), ax = bx(Z.hi), bx2 = bx(BAKE.burnt);
     c.strokeStyle = `rgba(200,67,47,${a})`; c.lineWidth = 4; rr(c, ax - 4, y - h / 2 - 5, bx2 - ax + 8, h + 10, 10); c.stroke();
-    c.font = '600 15px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.textBaseline = "alphabetic";
+    c.font = '400 15px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.textBaseline = "alphabetic";
     const mx = Math.min(x1 - 40, (ax + bx2) / 2), tw = c.measureText("ใกล้ไหม้!").width + 18;
     c.fillStyle = PAL.deepCoral; rr(c, mx - tw / 2, y - h / 2 - 40, tw, 24, 12); c.fill();
     c.fillStyle = "#FFF6E6"; c.fillText("ใกล้ไหม้!", mx, y - h / 2 - 22);
@@ -2963,7 +2963,7 @@ function drawTut(c) {
     c.save(); c.globalAlpha = 0.6 * a; c.strokeStyle = "#fff"; c.lineWidth = 4; c.setLineDash([8, 7]); c.beginPath(); c.moveTo(L.px - Math.cos(an) * L.R * 1.15, L.py - Math.sin(an) * L.R * 1.15); c.lineTo(p.x, p.y); c.stroke(); c.restore(); }
   if (!p) return;
   drawHand(c, p.x, p.y, a, press);
-  if (label) { c.save(); c.font = '600 17px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.lineWidth = 5; c.strokeStyle = "#FFF3DC"; c.fillStyle = PAL.mint; c.strokeText(label, p.x, p.y - 22); c.fillText(label, p.x, p.y - 22); c.restore(); }
+  if (label) { c.save(); c.font = '400 17px "KabKab Rounded", system-ui'; c.textAlign = "center"; c.lineWidth = 5; c.strokeStyle = "#FFF3DC"; c.fillStyle = PAL.mint; c.strokeText(label, p.x, p.y - 22); c.fillText(label, p.x, p.y - 22); c.restore(); }
 }
 
 // ── v5b: Chef Pang's opening line on the title (speech bubble + gentle quack, Thai first) ──
@@ -3313,11 +3313,11 @@ function renderShareCard() {
   g.save(); g.translate(W / 2, 150); g.rotate(-0.035);
   g.fillStyle = "#F49286"; g.strokeStyle = "#6B3E2A"; g.lineWidth = 8; roundRect(g, -300, -64, 600, 128, 34); g.fill(); g.stroke();
   g.fillStyle = "#5A3A2E"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.font = `700 76px ${F}`; g.fillText(s.isNew && !s.burnt && !s.scorched && s.stars >= 1 ? "สูตรใหม่!" : "เสิร์ฟแล้ว!", 0, -6);
+  g.font = `400 76px ${F}`; g.fillText(s.isNew && !s.burnt && !s.scorched && s.stars >= 1 ? "สูตรใหม่!" : "เสิร์ฟแล้ว!", 0, -6);
   g.restore();
   // recipe name: Thai first and big, English small
   g.textAlign = "center"; g.textBaseline = "alphabetic";
-  g.fillStyle = "#2F8F80"; g.font = `700 88px ${F}`; g.fillText("พิซซ่า" + rec.th, W / 2, 330, W - 120);
+  g.fillStyle = "#2F8F80"; g.font = `400 88px ${F}`; g.fillText("พิซซ่า" + rec.th, W / 2, 330, W - 120);
   g.fillStyle = "#5A3A2E"; g.globalAlpha = 0.75; g.font = `400 40px ${F}`; g.fillText(rec.en, W / 2, 388); g.globalAlpha = 1;
   // pizza on the equipped plate, with soft light rays
   const cx = W / 2, cy = 730, pr = 300;
@@ -3327,11 +3327,11 @@ function renderShareCard() {
   // customer (by reaction) bottom-left, stars bottom-right
   const im = IMG[`${def.sprite}-${s.tier}`] || IMG[`${def.sprite}-happy`];
   if (im) { const h = 330, w = h * im.width / im.height; g.drawImage(im, 70, H - 120 - h, w, h); }
-  g.textAlign = "left"; g.fillStyle = "#5A3A2E"; g.font = `700 46px ${F}`; g.fillText(def.th, 80 + 250, H - 300);
+  g.textAlign = "left"; g.fillStyle = "#5A3A2E"; g.font = `400 46px ${F}`; g.fillText(def.th, 80 + 250, H - 300);
   g.globalAlpha = 0.75; g.font = `400 32px ${F}`; g.fillText(`ทำให้${def.th} · for ${def.en}`, 80 + 250, H - 256); g.globalAlpha = 1;
   for (let i = 0; i < 3; i++) drawStar(g, 360 + i * 92, H - 185, 40, i < s.stars);
   // logo text
-  g.textAlign = "center"; g.fillStyle = "#6B3E2A"; g.font = `700 54px ${F}`; g.fillText("Pond Oven", W / 2 + 270, H - 110);
+  g.textAlign = "center"; g.fillStyle = "#6B3E2A"; g.font = `400 54px ${F}`; g.fillText("Pond Oven", W / 2 + 270, H - 110);
   g.globalAlpha = 0.8; g.font = `400 28px ${F}`; g.fillText(TAGLINE_TH, W / 2 + 270, H - 68); g.globalAlpha = 1;
   // review (SMD): small watermark so a shared card leads back to the game (no reward for sharing)
   g.textAlign = "center"; g.globalAlpha = 0.55; g.fillStyle = "#6B3E2A"; g.font = `400 22px ${F}`; g.fillText("natlada-haus.github.io/pond-oven", W / 2 + 270, H - 38); g.globalAlpha = 1;
