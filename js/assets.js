@@ -1,6 +1,6 @@
 // Image preloader + derived caches (topping sprites with soft shadows, bowls, cheese stamps).
 // Art: hand-drawn style images made with AI image tools (Codex CLI image_generation), −15% orange.
-import { TOPPINGS, TOP_ORDER, CUSTOMERS, SHOP } from "./content.js";
+import { TOPPINGS, TOP_ORDER, CUSTOMERS, SHOP, LOOKS, SPECIALS } from "./content.js";
 import { makeCanvas, rng } from "./util.js";
 
 const BASE = "assets/img/";
@@ -22,6 +22,12 @@ LIST["cheese-bowl"] = "cheese-bowl.webp";
 ["ui-back", "ui-cog", "ui-tasks", "ui-coin", "ui-star", "ui-star0", "ui-lock", "ui-tabL", "ui-tabR", "ribbon", "label", "seal-gold", "seal-red", "seal-king", "lock-envelope", "lock-frame", "lock-parchment", "sparkle", "twinkle", "sign-wood", "coin-plaque",
   "ing-0", "ing-1", "ing-2", "ing-3", "ing-4", "ing-5", "tile-daily", "tile-tools", "tile-ducks", "tile-settings"].forEach((k) => { LIST["ui/" + k] = `ui/${k}.webp`; });
 SHOP.forEach((it) => { if (it.img && !LIST[it.img]) LIST[it.img] = it.img + ".webp"; });
+// v5c creator: the human chef (title + map pin) loads at boot; creator stage, item tiles and album cards load on demand
+["chef-cutout", "chef-nohat", "chef-skin"].forEach((k) => { LIST["creator/" + k] = `creator/${k}.webp`; });
+LOOKS.forEach((it) => { if (it.on) LIST["creator/" + it.on.img] = `creator/${it.on.img}.webp`; });
+const LAZY = { "creator/chef-stage": "creator/chef-stage.webp" };
+LOOKS.forEach((it) => { if (it.tile) LAZY["creator/" + it.tile] = `creator/${it.tile}.webp`; });
+SPECIALS.forEach((d) => { LAZY["album/" + d.id] = `album/${d.id}.webp`; });
 
 export const IMG = {};
 export const TOP = {}; // type → { img: canvas (sprite, max side = TOP_PX), sh: shadow canvas, w, h }
@@ -96,7 +102,7 @@ function buildBowl(t) {
   g.strokeStyle = "rgba(150,100,60,.35)"; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.stroke();
   BOWL[t] = c;
 }
-export const imgURL = (key) => BASE + LIST[key];
+export const imgURL = (key) => BASE + (LIST[key] || LAZY[key]);
 export const hasImg = (key) => !!IMG[key];
 
 function load(key) {
@@ -105,7 +111,7 @@ function load(key) {
     im.decoding = "async";
     im.onload = () => { const done = () => { IMG[key] = im; res(); }; im.decode ? im.decode().then(done, done) : done(); };
     im.onerror = () => res(); // degrade gracefully: missing art is simply skipped by the callers
-    im.src = BASE + LIST[key];
+    im.src = BASE + (LIST[key] || LAZY[key]);
   });
 }
 
@@ -117,6 +123,10 @@ export async function preload(onProgress) {
   TOP_ORDER.forEach(buildTop);
   TOP_ORDER.forEach(buildBowl);
 }
+// v5c: on-demand art (creator / album). Resolves when every key has loaded or failed; failed keys stay out of IMG
+// so callers can skip that item (never a grey box).
+const lazyP = {};
+export function loadLazy(keys) { return Promise.all(keys.map((k) => lazyP[k] || (lazyP[k] = IMG[k] ? Promise.resolve() : load(k)))); }
 // small data-URL icon per topping (order chips / recipe card)
 export function toppingIcon(t) {
   const T = TOP[t]; if (!T) return "";

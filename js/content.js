@@ -318,3 +318,59 @@ export const CORNERS = [
   { id: "lantern", stars: 6, th: "มุมโคมลอย", en: "Lantern corner", sub: "เทศกาลลอยกระทง · สูตรพิเศษ “กระทงริมบึง”", subEn: "Loy Krathong lanterns + festival recipe", tint: "rgba(255,170,90,0.16)" },
   { id: "winter", stars: 15, th: "มุมหน้าหนาว", en: "Winter corner", sub: "หิมะโปรยในร้าน · สูตรพิเศษ “อุ่นใจหน้าหนาว”", subEn: "Snowy shop + festival recipe", tint: "rgba(150,190,255,0.16)" },
 ];
+
+// ── v5c creator: chef looks (Dress the chef). ALL cosmetic — no perk field, never read by perks.js or scoring.
+// Coins buy looks only. Kept OUT of SHOP so the tools-shop perk hats stay untouched; ownership lives in save.owned["c-…"].
+// tile = assets/img/creator/<tile>.webp (5×4 item sheet order). tile null = a plain label tile (no art: "none" / default).
+// on = hat art keyed from the same tile, drawn on the chef cutout's head (fit in cutout px: width, centre x, bottom y).
+export const LOOK_TABS = [
+  { k: "hat", kind: "c-hat", th: "หมวก", en: "Hats", ico: "item-00" },
+  { k: "top", kind: "c-top", th: "เสื้อ", en: "Tops", ico: "item-05" },
+  { k: "bottom", kind: "c-bottom", th: "กางเกง", en: "Bottoms", ico: "item-12" },
+  { k: "shoes", kind: "c-shoes", th: "รองเท้า", en: "Shoes", ico: "item-15" },
+  { k: "acc", kind: "c-acc", th: "เครื่องประดับ", en: "Extras", ico: "item-18" },
+];
+export const LOOKS = [
+  { id: "c-hat-white", kind: "c-hat", th: "หมวกเชฟขาว", en: "Classic hat", price: 0, tile: "item-00", cosmetic: true },
+  { id: "c-hat-baker", kind: "c-hat", th: "หมวกนักอบ", en: "Baker's hat", price: 100, tile: "item-01", on: { img: "hat-on-01", w: 250, cx: 292, by: 272 }, cosmetic: true },
+  { id: "c-hat-polka", kind: "c-hat", th: "หมวกลายจุดชมพู", en: "Pink polka hat", price: 160, tile: "item-02", on: { img: "hat-on-02", w: 250, cx: 292, by: 262 }, cosmetic: true },
+  { id: "c-hat-sage", kind: "c-hat", th: "ใบเสจ", en: "Sage leaves", price: 100, tile: "item-03", on: { img: "hat-on-03", w: 240, cx: 292, by: 246 }, cosmetic: true },
+  { id: "c-hat-crown", kind: "c-hat", th: "มงกุฎทอง", en: "Gold crown", price: 150, tile: "item-04", on: { img: "hat-on-04", w: 200, cx: 292, by: 238 }, cosmetic: true },
+  { id: "c-apron-terra", kind: "c-top", th: "ผ้ากันเปื้อนดินเผา", en: "Terracotta apron", price: 0, tile: "item-05", cosmetic: true },
+  { id: "c-apron-mint", kind: "c-top", th: "ผ้ากันเปื้อนมินต์", en: "Mint apron", price: 120, tile: "item-06", cosmetic: true },
+  { id: "c-coat-white", kind: "c-top", th: "เสื้อเชฟขาว", en: "White chef jacket", price: 0, tile: "item-07", cosmetic: true },
+  { id: "c-apron-rose", kind: "c-top", th: "ผ้ากันเปื้อนชมพู", en: "Rose apron", price: 120, tile: "item-08", cosmetic: true },
+  { id: "c-shirt-stripe", kind: "c-top", th: "เสื้อลายทาง", en: "Striped shirt", price: 100, tile: "item-09", cosmetic: true },
+  // c-pants-roll has no tile on the item sheet (row 3 = houndstooth, shorts, black, skirt, check): shown as a label tile
+  { id: "c-pants-roll", kind: "c-bottom", th: "ขาพับเดิม", en: "Rolled (default)", price: 0, tile: null, cosmetic: true },
+  { id: "c-shorts-brown", kind: "c-bottom", th: "กางเกงขาสั้น", en: "Brown shorts", price: 100, tile: "item-11", cosmetic: true },
+  { id: "c-pants-black", kind: "c-bottom", th: "กางเกงดำ", en: "Black trousers", price: 120, tile: "item-12", cosmetic: true },
+  { id: "c-skirt-cream", kind: "c-bottom", th: "กระโปรงครีม", en: "Cream skirt", price: 120, tile: "item-13", cosmetic: true },
+  { id: "c-pants-hound", kind: "c-bottom", th: "กางเกงลายชิ้น", en: "Houndstooth", price: 100, tile: "item-10", cosmetic: true },
+  { id: "c-pants-check", kind: "c-bottom", th: "กางเกงลายสก๊อต", en: "Check trousers", price: 100, tile: "item-14", cosmetic: true },
+  { id: "c-clogs", kind: "c-shoes", th: "รองเท้าไม้", en: "Wooden clogs", price: 0, tile: "item-15", cosmetic: true },
+  { id: "c-sneakers", kind: "c-shoes", th: "รองเท้าผ้าใบ", en: "Sneakers", price: 100, tile: "item-16", cosmetic: true },
+  { id: "c-boots", kind: "c-shoes", th: "รองเท้าบูท", en: "Boots", price: 150, tile: "item-17", cosmetic: true },
+  { id: "c-acc-none", kind: "c-acc", th: "ไม่สวม", en: "None", price: 0, tile: null, cosmetic: true },
+  { id: "c-acc-basil", kind: "c-acc", th: "โบโหระพา", en: "Basil sprig", price: 80, tile: "item-18", cosmetic: true },
+  { id: "c-acc-tomato", kind: "c-acc", th: "เข็มกลัดมะเขือเทศ", en: "Tomato pin", price: 80, tile: "item-19", cosmetic: true },
+];
+export const LOOK_DEFAULT = { skin: 2, hat: "c-hat-white", top: "c-apron-terra", bottom: "c-pants-roll", shoes: "c-clogs", acc: "c-acc-none", fav: false };
+// 6 inclusive skin tones (swatch colour) + the multiply target used on the cutout's skin mask (index 2 = the art as painted)
+export const SKINS = [
+  { sw: "#EFD3BF", to: [252, 224, 204] }, { sw: "#DDB08C", to: [246, 198, 156] }, { sw: "#C98A55", to: null },
+  { sw: "#9A6440", to: [186, 124, 84] }, { sw: "#6B4128", to: [142, 94, 64] }, { sw: "#3B261C", to: [106, 70, 52] },
+];
+// chef cutout (463×1000) placement inside the staged plate (1024×1536): the cutout was cut from it
+export const CHEF_ON_PLATE = { x: 184, y: 182, k: 1.136 };
+
+// ── v5c album: special ducks — unlocked by CLEARING a level (save.days[n] ≥ 1), never sold, never random.
+// mystery: name stays «ยังไม่รู้» until its level is cleared.
+export const SPECIALS = [
+  { id: "explorer", th: "เป็ดนักสำรวจ", en: "Explorer duck", level: 3 },
+  { id: "pajama", th: "เป็ดชุดนอน", en: "Pajama duck", level: 5 },
+  { id: "party", th: "เป็ดปาร์ตี้", en: "Party duck", level: 7 },
+  { id: "clover", th: "เป็ดใบโคลเวอร์", en: "Clover duck", level: 10 },
+  { id: "rain", th: "เป็ดก้อนเมฆฝน", en: "Rain-cloud duck", level: 13 },
+  { id: "bubble", th: "เป็ดฟองสบู่", en: "Bubble duck", level: 16, mystery: true },
+];
