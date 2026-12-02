@@ -25,7 +25,7 @@ SHOP.forEach((it) => { if (it.img && !LIST[it.img]) LIST[it.img] = it.img + ".we
 // v6 creator: the layered human chef. Boot loads body + skin mask + the free default layers; every other layer and all tiles
 // load on demand (equipped ones are fetched right after the save is read, the rest when the creator opens).
 LIST["chef/l-body"] = "chef/l-body.webp"; LIST["chef/l-skinmask"] = "chef/l-skinmask.webp";
-const LAZY = { "creator/chef-stage": "creator/chef-stage.webp?v=20261202s1" };
+const LAZY = { "creator/chef-stage": "creator/chef-stage.webp?v=20261202s2" };
 const DEFAULT_LAYERS = new Set(["hair-bob", "hat-chef", "top-starter", "bot-khaki", "shoes-sneaker"]);
 LOOKS.forEach((it) => {
   if (it.layer) { const k = "chef/l-" + it.layer, f = `chef/l-${it.layer}.webp`; if (DEFAULT_LAYERS.has(it.layer)) LIST[k] = f; else LAZY[k] = f; }

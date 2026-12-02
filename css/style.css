@@ -1,6 +1,6 @@
 /* KabKab Rounded (= Mali by Cadson Demak, renamed; SIL OFL 1.1, see assets/fonts/OFL-KabKabRounded.txt) */
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202s1") format("woff2"); font-weight: 100 549; font-display: swap; }
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Bold.woff2?v=20261202s1") format("woff2"); font-weight: 550 900; font-display: swap; }
+@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202s2") format("woff2"); font-weight: 100 549; font-display: swap; }
+@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Bold.woff2?v=20261202s2") format("woff2"); font-weight: 550 900; font-display: swap; }
 
 :root {
   --cream: #FFF3DC; --cream2: #F8E6C4; --coral: #F49286; --coral2: #D67367; --deep-coral: #C8432F;
@@ -1067,3 +1067,16 @@ body.rm .crt-i, body.rm .cr-sw .sw { transition: none; }
 .nm-btns .btn { flex: 1; min-width: 0 !important; margin-top: 4px !important; font-size: 16px !important; }
 #namecard { z-index: 46; }
 .nm-card.shake { animation: shake .35s; }
+/* v6 stage 2: colour dots + reward outfits */
+.cr-name { display: flex; align-items: center; gap: 6px; text-align: left; padding: 0 6px; min-height: 28px; margin: 0 0 1px; }
+.cn-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-c { display: inline-flex; gap: 0; flex: none; }
+.cc { width: 30px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.cc i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(107,62,42,.55); box-shadow: 0 1px 0 rgba(107,62,42,.25); display: block; }
+.cc.on i { box-shadow: 0 0 0 2.5px #fff9ec, 0 0 0 4.5px #5DAE6B; }
+.crti.rw { border-color: rgba(214,160,40,.75); background: linear-gradient(180deg, #FFF3CF, #FFF6E4); }
+.crti.rw.locked .ti { filter: saturate(.7) brightness(.95); }
+.crti .rwb { position: absolute; right: 2px; top: 1px; font-style: normal; font-size: 13px; line-height: 1; color: #E0A21B; text-shadow: 0 1px 0 rgba(107,62,42,.45); }
+.crti .pr.rwp { left: 2px; right: 2px; justify-content: center; padding: 0 2px; font-family: var(--th); font-size: 11px; line-height: 1.35; background: #FFE7A6; border-color: rgba(214,160,40,.8); color: #6B3E2A; white-space: nowrap; }
+.crti .pr.rwp small { font-size: 10px; margin-left: 2px; }
+.t-shop { margin-top: 14px; }

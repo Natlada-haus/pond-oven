@@ -338,7 +338,7 @@ export const LOOKS = LOOK_ROWS.map(([k, slug, th, en, price, has]) => ({
   layer: has ? `${LF[k]}-${slug}` : null,           // L-file stem → assets/img/chef/l-<stem>.webp
   tile: has ? `t-${LF[k]}-${slug}` : null,          // tile art (null = plain label tile)
 }));
-export const LOOK_DEFAULT = { skin: 2, hair: "c-hair-bob", hat: "c-hat-chef", top: "c-top-starter", bottom: "c-bottom-khaki", shoes: "c-shoes-sneaker", acc: "c-acc-none", fav: false };
+export const LOOK_DEFAULT = { col: {}, skin: 2, hair: "c-hair-bob", hat: "c-hat-chef", top: "c-top-starter", bottom: "c-bottom-khaki", shoes: "c-shoes-sneaker", acc: "c-acc-none", fav: false };
 // 6 inclusive skin tones (swatch colour) + the multiply target used on the cutout's skin mask (index 2 = the art as painted)
 export const SKINS = [
   { sw: "#EFD3BF", to: [252, 224, 204] }, { sw: "#DDB08C", to: [246, 198, 156] }, { sw: "#C98A55", to: null },
@@ -357,3 +357,14 @@ export const SPECIALS = [
   { id: "rain", th: "เป็ดก้อนเมฆฝน", en: "Rain-cloud duck", level: 13 },
   { id: "bubble", th: "เป็ดฟองสบู่", en: "Bubble duck", level: 16, mystery: true },
 ];
+
+// ── v6 stage 2: play-reward outfits. Locked until the condition is met (never bought with coins); the unlock shows on the tile.
+// t: "clear" (finish level n) · "all" (finish every level) · "stars3" (3 stars on n levels).
+export const REWARDS = {
+  "c-hat-slice":  { t: "clear", n: 3,  th: "ผ่านด่าน 3", en: "Clear level 3", pill: "ด่าน 3" },
+  "c-top-party":  { t: "clear", n: 7,  th: "ผ่านด่าน 7", en: "Clear level 7", pill: "ด่าน 7" },
+  "c-top-jacket": { t: "clear", n: 10, th: "ผ่านด่าน 10", en: "Clear level 10", pill: "ด่าน 10" },
+  "c-top-rain":   { t: "clear", n: 13, th: "ผ่านด่าน 13", en: "Clear level 13", pill: "ด่าน 13" },
+  "c-shoes-gold": { t: "stars3", n: 8, th: "ได้ 3 ดาวครบ 8 ด่าน", en: "3 stars on 8 levels", pill: "3★" },
+  "c-hat-gold":   { t: "all", n: 20,   th: "ผ่านครบทั้ง 20 ด่าน", en: "Clear all 20 levels", pill: "ครบ 20" },
+};

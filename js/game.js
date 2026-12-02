@@ -1,5 +1,5 @@
 import { GAME_TITLE, TAGLINE_TH, TAGLINE_EN, VERSION, STORAGE_KEY, PAL, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
-import { TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine, LOOKS, LOOK_TABS, LOOK_DEFAULT, SKINS, CHEF_ON_PLATE, CHEF_SPR, SPECIALS } from "./content.js";
+import { REWARDS, TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine, LOOKS, LOOK_TABS, LOOK_DEFAULT, SKINS, CHEF_ON_PLATE, CHEF_SPR, SPECIALS } from "./content.js";
 import { BOOK, PAGES, ZONES, ZONE_RECT, SHELF } from "./levels/book01.js";
 import { PERKS, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
 import { questState, questEvent, questText, progressOf, allDone, REWARD, dateStr } from "./quests.js";
@@ -59,6 +59,9 @@ function sanitizeNames(n) {
 }
 // v5/v5b → v5c silent migration: one mode (drop mode), 12 days → 20 levels (progress kept proportionally),
 // renamed shop items become tier-1 perk items, the old single daily goal is dropped (decrees replace it).
+const rewardProg = (id, sv = save) => { const R = REWARDS[id]; if (!R) return null; const d = sv.days || {}; let have = 0;
+  if (R.t === "clear") have = d[R.n] >= 1 ? 1 : 0; else if (R.t === "all") { for (let k = 1; k <= DAY_COUNT; k++) if (d[k] >= 1) have++; } else for (let k = 1; k <= DAY_COUNT; k++) if (d[k] === 3) have++;
+  const need = R.t === "clear" ? 1 : R.t === "all" ? DAY_COUNT : R.n; return { met: have >= need, have, need, ...R }; };
 function migrate(o) {
   const out = { ...structuredClone(DEFAULT_SAVE), ...o };
   if (!o.tut) out.tut = { seen: {}, off: (o.served || 0) > 0 };
@@ -80,7 +83,8 @@ function migrate(o) {
   // v5c creator: additive — fill missing look fields; an unknown or unowned item falls back to that slot's free default
   const lk = { ...LOOK_DEFAULT, ...(o.look && typeof o.look === "object" ? o.look : {}) };
   lk.skin = Number.isInteger(lk.skin) && lk.skin >= 0 && lk.skin < SKINS.length ? lk.skin : LOOK_DEFAULT.skin;
-  LOOK_TABS.forEach((t) => { const it = LOOKS.find((i) => i.id === lk[t.k] && i.kind === t.kind); if (!it || !(it.price === 0 || out.owned[it.id])) lk[t.k] = LOOK_DEFAULT[t.k]; });
+  LOOK_TABS.forEach((t) => { const it = LOOKS.find((i) => i.id === lk[t.k] && i.kind === t.kind); if (!it || !((it.price === 0 && !REWARDS[it.id]) || out.owned[it.id] || rewardProg(it.id, out)?.met)) lk[t.k] = LOOK_DEFAULT[t.k]; });
+  { const cc = lk.col && typeof lk.col === "object" ? lk.col : {}; lk.col = {}; LOOK_TABS.forEach((t) => { const v = Math.floor(+cc[t.k]); lk.col[t.k] = v >= 1 && v <= 3 ? v : 0; }); }
   lk.fav = !!lk.fav;
   out.look = lk;
   // v6: the layered chef replaced the v5c look pieces. Anything bought from the old sheet is refunded once, in coins.
@@ -99,7 +103,7 @@ const unlockedDay = () => { let n = 1; while (save.days[n] >= 1) n++; return n; 
 const shopItem = (id) => SHOP.find((i) => i.id === id);
 const owns = (id) => !!save.owned[id] || shopItem(id)?.price === 0;
 const lookItem = (id) => LOOKS.find((i) => i.id === id);
-const ownsLook = (id) => { const it = lookItem(id); return !!it && (it.price === 0 || !!save.owned[id]); }; // free items always owned
+const ownsLook = (id) => { const it = lookItem(id); return !!it && ((it.price === 0 && !REWARDS[id]) || !!save.owned[id] || !!rewardProg(id)?.met); }; // free items always owned; reward outfits open by play // free items always owned
 const getPerk = (stat) => getPerkFrom(save, stat);
 const LV = (n) => BOOK.levels[Math.min(n, DAY_COUNT) - 1];
 const levelStars = () => Object.entries(save.days).reduce((a, [k, v]) => a + (+k <= DAY_COUNT ? v || 0 : 0), 0);
@@ -447,12 +451,66 @@ function wantLayers(look) { // fetch what is missing once; rebuild the sprites w
   need.forEach((k) => { chefLayerAsked[k] = 1; });
   loadLazy(need).then(() => { chefArtCache = {}; chefHeadKey = ""; });
 }
+// ── v6 stage 2: colour variants. 3 per piece + the original, computed from the art itself (no extra files): the piece's main hue is
+// rotated onto a target hue; near-white / grey pieces (toque, cream tee, sneakers) are tinted instead; outlines stay brown. Hair uses
+// natural-ish shades (honey, black, pastel pink). Cached per image + variant.
+const TARGET_HUES = [338, 205, 155, 268, 46, 18];
+const HAIR_VARS = [{ th: 42, sm: 1.05, lm: 1.55, sw: "#D9A650" }, { th: null, sm: 0.55, lm: 0.45, sw: "#3E2D27" }, { th: 345, sm: 0.8, lm: 2.05, sw: "#F2A9BC" }];
+const hueDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+function rgb2hsl(r, g, b) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; let h = 0, s = 0;
+  if (d > 0) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; } return [h, s, l]; }
+function hsl2rgb(h, s, l) { h = ((h % 360) + 360) % 360; const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2; let r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; } return [(r + m) * 255, (g + m) * 255, (b + m) * 255]; }
+const anaCache = new WeakMap(), varCache = {};
+function analyze(img) { // dominant hue (alpha/saturation weighted, outlines + near-white ignored) + a representative colour
+  if (anaCache.has(img)) return anaCache.get(img);
+  const sw = 96, sh = Math.max(8, Math.round((96 * img.height) / img.width)), c = makeCanvas(sw, sh), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, sw, sh);
+  let out = { hue: 0, neutral: true, avg: [200, 170, 130] };
+  try {
+    const d = g.getImageData(0, 0, sw, sh).data; let vx = 0, vy = 0, wsum = 0, n = 0, chroma = 0, ar = 0, ag = 0, ab = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 200) continue; const [h, s, l] = rgb2hsl(d[i], d[i + 1], d[i + 2]); if (l < 0.3) continue; n++; ar += d[i]; ag += d[i + 1]; ab += d[i + 2];
+      if (s > 0.3 && l < 0.88) { chroma++; vx += Math.cos((h * Math.PI) / 180) * s; vy += Math.sin((h * Math.PI) / 180) * s; wsum += s; }
+    }
+    if (n) out = { hue: wsum ? ((Math.atan2(vy, vx) * 180) / Math.PI + 360) % 360 : 0, neutral: chroma / n < 0.2, avg: [ar / n, ag / n, ab / n] };
+  } catch (e) { /* tainted (file://) → treated as neutral */ }
+  anaCache.set(img, out); return out;
+}
+const hashStr = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
+function variantsFor(it, img) { // 3 variants for a piece: [{th, sm, lm, tint, sw}]
+  if (!it || !it.layer || !img) return [];
+  if (it.kind === "c-hair") return HAIR_VARS;
+  const a = analyze(img), out = [], st = hashStr(it.id) % TARGET_HUES.length;
+  for (let k = 0; k < TARGET_HUES.length && out.length < 3; k++) { const th = TARGET_HUES[(st + k) % TARGET_HUES.length]; if (a.neutral || hueDiff(th, a.hue) >= 55) out.push(th); }
+  return out.map((th) => ({ th, sm: 1, lm: 1, tint: hsl2rgb(th, 0.55, 0.8), sw: `hsl(${th} 62% 68%)` }));
+}
+function recolored(it, v, img, k) { // → drawable (the original image when v === 0)
+  if (!img || !v) return img;
+  const ck = k + "~" + v; if (varCache[ck]) return varCache[ck];
+  const sp = variantsFor(it, img)[v - 1]; if (!sp) return img;
+  try {
+    const c = makeCanvas(img.width, img.height), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const id = g.getImageData(0, 0, c.width, c.height), d = id.data, hair = it.kind === "c-hair", a = analyze(img), dh = sp.th == null ? 0 : sp.th - a.hue, tintOn = !hair && a.neutral && sp.tint;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      let [h, s, l] = rgb2hsl(d[i], d[i + 1], d[i + 2]), fw = 1, ws = 1;
+      if (!hair) { fw = Math.min(1, Math.max(0, (l - 0.22) / 0.2)); ws = Math.min(1, Math.max(0, (s - 0.08) / 0.2)); if (fw === 0) continue; }
+      const nh = h + dh * ws * fw, ns = Math.min(1, s * (1 + (sp.sm - 1) * fw)), nl = Math.min(0.97, l * (1 + (sp.lm - 1) * fw));
+      let [r, gg, b] = hsl2rgb(nh, ns, nl);
+      if (tintOn) { const m = fw * (1 - ws); r = r * (1 - m) + (r * sp.tint[0]) / 255 * m; gg = gg * (1 - m) + (gg * sp.tint[1]) / 255 * m; b = b * (1 - m) + (b * sp.tint[2]) / 255 * m; }
+      d[i] = r; d[i + 1] = gg; d[i + 2] = b;
+    }
+    g.putImageData(id, 0, 0); return (varCache[ck] = c);
+  } catch (e) { return img; }
+}
 function chefArt(look) {
   const body = IMG["chef/l-body"]; if (!body) return null;
   wantLayers(look);
   const skin = SKINS[look.skin] ? look.skin : 2;
-  const keys = LAYER_ORDER.map((k) => layerKey(lookItem(look[k])) || "-").map((k) => (k !== "-" && IMG[k] ? k : "-"));
-  const key = skin + "|" + keys.join("|"); if (chefArtCache[key]) return chefArtCache[key];
+  const cols = look.col || {};
+  const keys = LAYER_ORDER.map((s) => { const k = layerKey(lookItem(look[s])); return k && IMG[k] ? k : "-"; });
+  const key = skin + "|" + keys.map((k, i) => (k !== "-" && cols[LAYER_ORDER[i]] > 0 ? k + "~" + cols[LAYER_ORDER[i]] : k)).join("|"); if (chefArtCache[key]) return chefArtCache[key];
+  const srcs = keys.map((k, i) => (k === "-" ? null : recolored(lookItem(look[LAYER_ORDER[i]]), cols[LAYER_ORDER[i]] | 0, IMG[k], k)));
   const W = body.width, H = body.height;
   const c = makeCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(body, 0, 0, W, H);
@@ -469,12 +527,12 @@ function chefArt(look) {
       g.putImageData(id, 0, 0);
     } catch (e) { /* tainted canvas (file://): keep the painted skin */ }
   }
-  const draw = (k, i) => { const im = IMG[k]; if (im) g.drawImage(im, 0, 0, W, H); };
+  const draw = (k, i) => { const im = srcs[i]; if (im) g.drawImage(im, 0, 0, W, H); };
   const hatK = keys[4], hairK = keys[3];
   keys.forEach((k, i) => {
     if (k === "-") return;
     if (LAYER_ORDER[i] === "hair" && hatK !== "-" && !/bandana/.test(hatK)) { // hair under a hat: nothing of it above the hat's crown line
-      const hc = makeCanvas(W, H), hg = hc.getContext("2d", { willReadFrequently: true }); hg.drawImage(IMG[hairK], 0, 0, W, H);
+      const hc = makeCanvas(W, H), hg = hc.getContext("2d", { willReadFrequently: true }); hg.drawImage(srcs[i], 0, 0, W, H);
       try {
         const hd = (() => { const t = makeCanvas(W, H), tg = t.getContext("2d", { willReadFrequently: true }); tg.drawImage(IMG[hatK], 0, 0, W, H); return tg.getImageData(0, 0, W, H).data; })();
         for (let x = 0; x < W; x += 2) { let top = -1; for (let y = 0; y < H * 0.6; y++) if (hd[(y * W + x) * 4 + 3] > 40) { top = y; break; } if (top > 0) hg.clearRect(x, 0, 2, top + 2); }
@@ -489,7 +547,7 @@ function chefArt(look) {
 let chefHeadKey = "", chefHeadURLc = "";
 function chefHeadURL() {
   const art = chefArt(save.look); if (!art) return imgURL("chef");
-  const key = save.look.skin + "|" + LAYER_ORDER.map((k) => save.look[k]).join("|"); if (key === chefHeadKey) return chefHeadURLc;
+  const key = save.look.skin + "|" + LAYER_ORDER.map((k) => save.look[k] + "~" + (save.look.col?.[k] | 0)).join("|"); if (key === chefHeadKey) return chefHeadURLc;
   const c = makeCanvas(90, 108), g = c.getContext("2d"); g.imageSmoothingQuality = "high";
   const W = art.width, H = art.height, sw = W * 0.64, sh = sw * 1.2, sx = W * 0.18, sy = H * 0.045;
   g.drawImage(art, sx, sy, sw, sh, 0, 0, 90, 108);
@@ -955,6 +1013,7 @@ SCENES.title = {
     syncSoundIcon();
     G.chefLine = save.chefHi ? 1 + Math.floor(Math.random() * 2) : 0; save.chefHi = true; persist();
     applyNames();
+    setTimeout(() => { if (G.scene === "title" && !G.trans && $("#namecard").classList.contains("hide")) checkRewards(); }, 3400);
     setTimeout(() => { if (G.scene === "title" && !G.trans) chefSay(G.chefLine); }, 900);
     // v6: ask the names once, gently, a moment after the chef has said hello
     if (!save.names.asked) setTimeout(() => { if (G.scene === "title" && !G.trans && !save.names.asked) openNameCard(true); }, 2600);
@@ -2211,6 +2270,7 @@ SCENES.dayend = {
     persist(); setCoins(bonus + gift > 0);
     G.dayResult = { n: D.n, total, stars, bonus, earned, firstClear, gift };
     track("level_complete", { level: D.n, stars, total, coins: earned + bonus + gift });
+    setTimeout(() => { if (["result", "dayend", "cookbook"].includes(G.scene)) checkRewards(); }, 2200);
     if (bonus > 0) track("coins_earned", { n: bonus, src: "level_stars" });
     if (gift > 0) track("coins_earned", { n: gift, src: "level_gift" });
     // fix1201 r2: the level shows ONE name everywhere (map node, footer, intro, day-end): Thai name first + small English
@@ -2409,13 +2469,17 @@ function renderCreator() {
   const items = lookTiles(), cur = save.look[lookTab];
   $("#cr-grid").innerHTML = items.map((it) => {
     const own = ownsLook(it.id), on = cur === it.id;
-    const art = it.tile ? `<img class="ti" src="${imgURL(tileKey(it))}" alt="">` : `<span class="tl"><b>${it.th}</b><small>${it.en}</small></span>`;
+    const rp = rewardProg(it.id), cv = on ? save.look.col?.[lookTab] | 0 : 0;
+    const art = it.tile ? `<img class="ti" src="${cv && tileColored(it, cv) || imgURL(tileKey(it))}" alt="">` : `<span class="tl"><b>${it.th}</b><small>${it.en}</small></span>`;
     const badge = on ? `<i class="ck" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>`
+      : !own && rp ? `<img class="lk" src="${UI("ui-lock")}" alt=""><span class="pr rwp">${rp.pill}${rp.t === "stars3" ? `<small>${rp.have}/${rp.need}</small>` : ""}</span>`
       : !own ? `<img class="lk" src="${UI("ui-lock")}" alt=""><span class="pr${save.coins < it.price ? " poor" : ""}"><img src="${COIN_IMG()}" alt="">${it.price}</span>` : "";
-    return `<button class="crti${on ? " on" : ""}${own ? "" : " locked"}" data-id="${it.id}" aria-label="${it.en}${own ? "" : " · " + it.price}">${art}${badge}</button>`;
+    return `<button class="crti${on ? " on" : ""}${own ? "" : " locked"}${rp ? " rw" : ""}" data-id="${it.id}" aria-label="${it.en}${own ? "" : rp ? " · " + rp.en : " · " + it.price}">${art}${rp ? `<i class="rwb" aria-hidden="true">★</i>` : ""}${badge}</button>`;
   }).join("");
   const sel = lookItem(cur);
-  $("#cr-name").innerHTML = sel ? `<b>${sel.th}</b> <small>${sel.en}</small>` : "";
+  const vs = sel && sel.layer ? variantsFor(sel, IMG["chef/l-" + sel.layer]) : [], cc = save.look.col?.[lookTab] | 0, base = sel && sel.layer && IMG["chef/l-" + sel.layer] ? analyze(IMG["chef/l-" + sel.layer]).avg.map(Math.round) : [200, 170, 130];
+  $("#cr-name").innerHTML = (sel ? `<span class="cn-t"><b>${sel.th}</b> <small>${sel.en}</small></span>` : "") + (vs.length ? `<span class="cn-c" aria-label="สี · Colour">${[`rgb(${base})`, ...vs.map((v) => v.sw)].map((c, i) => `<button class="cc${cc === i ? " on" : ""}" data-v="${i}" aria-label="สี ${i + 1}"><i style="background:${c}"></i></button>`).join("")}</span>` : "");
+  $("#cr-name").querySelectorAll(".cc").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); buzz(5); setLook({ col: { ...save.look.col, [lookTab]: +b.dataset.v } }); }));
   $("#btn-cr-fav").classList.toggle("on", !!save.look.fav);
   $("#cr-names").innerHTML = `<button class="nmb" data-k="chef"><small>ชื่อเชฟ</small><b>${esc(save.names.chef)}</b><i aria-hidden="true">✎</i></button><button class="nmb" data-k="shop"><small>ชื่อร้าน</small><b>${esc(save.names.shop)}</b><i aria-hidden="true">✎</i></button>`;
   el.querySelectorAll(".nmb").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); openNameCard(false); }));
@@ -2446,6 +2510,14 @@ function nameCardOk() {
   save.names.chef = a.name; save.names.shop = b.name; save.names.asked = true; persist(); closeNameCard(); applyNames(); audio.fanfare(false); toast("จำชื่อแล้วนะ", "Saved");
 }
 function nameCardDefault() { save.names = { chef: NAME_DEF.chef, shop: NAME_DEF.shop, asked: true }; persist(); closeNameCard(); applyNames(); }
+const tileCol = {};
+function tileColored(it, v) { const img = IMG[tileKey(it)], lay = it.layer && IMG["chef/l-" + it.layer]; if (!img || !lay) return null; const k = tileKey(it) + "~" + v; if (tileCol[k] === undefined) { const c = recolored(it, v, img, k); tileCol[k] = c && c !== img ? c.toDataURL() : null; } return tileCol[k]; }
+// reward outfits: announce each one once when its condition is first met (also catches players who already qualify)
+function checkRewards() {
+  const seen = save.rewardSeen || (save.rewardSeen = {}), fresh = LOOKS.filter((i) => REWARDS[i.id] && !seen[i.id] && rewardProg(i.id).met);
+  if (!fresh.length) return; fresh.forEach((i) => { seen[i.id] = 1; }); persist();
+  toast("ปลดล็อกชุดรางวัลใหม่! " + fresh.map((i) => i.th).slice(0, 2).join(" · "), "New reward outfit · see Dress the chef");
+}
 function setLook(o, quiet) {
   const prevHat = save.look.hat;
   Object.assign(save.look, o); persist();
@@ -2457,13 +2529,15 @@ function setLook(o, quiet) {
 function lookTap(id, btn) {
   const it = lookItem(id); if (!it) return;
   const slot = LOOK_SLOT[it.kind];
-  if (ownsLook(id)) { audio.tap(); buzz(6); if (save.look[slot] !== id) setLook({ [slot]: id }); return; }
+  if (ownsLook(id)) { audio.tap(); buzz(6); if (save.look[slot] !== id) setLook({ [slot]: id, col: { ...save.look.col, [slot]: 0 } }); return; }
+  const rp = rewardProg(id);
+  if (rp) { toast("ปลดล็อกได้เมื่อ " + rp.th + (rp.t === "stars3" ? ` (ตอนนี้ ${rp.have}/${rp.need})` : rp.t === "all" ? ` (ตอนนี้ ${rp.have}/${rp.need})` : ""), "Reward · " + rp.en, "warn"); audio.error(); if (btn) animIn(btn, "shake"); return; }
   track("purchase_tap", { id, price: it.price, kind: "look" });
   if (save.coins < it.price) { toast("เหรียญยังไม่พอ", "Not enough coins", "warn"); audio.error(); if (btn) animIn(btn, "shake"); return; }
   save.coins -= it.price; save.owned[id] = true;
   track("coins_spent", { item: id, n: it.price, act: "look" });
   setCoins(true); audio.fanfare(true); buzz(12);
-  setLook({ [slot]: id });
+  setLook({ [slot]: id, col: { ...save.look.col, [slot]: 0 } });
   toast("ได้ของใหม่แล้ว!", "Bought!");
 }
 SCENES.creator = {
@@ -2472,7 +2546,7 @@ SCENES.creator = {
     const C = G.crL.chef;
     G.chef = makeDuck(HUMAN, C.x, C.feet, C.h / DUCK_H);
     track("unlock_view", { what: "creator" });
-    renderCreator();
+    renderCreator(); checkRewards();
     // stage + tiles load on demand; the stage canvas is rebuilt once they arrive (tiles that fail are simply left out)
     loadLazy(["creator/chef-stage", ...LOOK_TABS.map((t) => "chef/t-ico-" + t.k), ...LOOKS.filter((i) => i.tile).map((i) => tileKey(i)), ...LOOKS.filter((i) => i.layer).map((i) => "chef/l-" + i.layer)])
       .then(() => { delete G.bgs.creator; if (G.scene === "creator") renderCreator(); });
