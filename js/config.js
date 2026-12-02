@@ -3,8 +3,8 @@
 //  The Thai line under it is a tagline, not a second name.
 // ─────────────────────────────────────────────────────────────
 export const GAME_TITLE = "Pond Oven";
-export const TAGLINE_TH = "ร้านพิซซ่าริมบึงของเชฟเป็ด";
-export const TAGLINE_EN = "A cozy duck pizza shop";
+export const TAGLINE_TH = "ร้านพิซซ่าริมบึง ของเพื่อน ๆ เป็ด";
+export const TAGLINE_EN = "Pizza for the pond ducks";
 export const VERSION = "v5c";
 
 export const STORAGE_KEY = "dkp.save.v1"; // same key as v4: coins carry over

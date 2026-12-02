@@ -1003,11 +1003,12 @@ SCENES.title = {
     // v5c push2: feet planted on the painted stone floor in front of the counter (bg-image coords), never on the counter face
     { const r = G.L.bgShop, base = r.toY(BG.shop.counterY + 218), floor = r.toY(BG.shop.counterY + 307);
       // v5c creator: the human chef (same height as the old duck so the hello bubble keeps its room; body centred, peel left)
-      G.chef = makeDuck(IMG["chef/l-body"] ? HUMAN : CHEF, 195, Math.round(Math.min(Math.max(base + 12, floor), G.H - (innerHeight <= 720 ? 10 : G.sb) - 86)), clamp((G.H - 170 - 300) / 190, 0.9, 1.45));
+      // polish-1202: feet stay above the Start button + the bottom card bar; chef stands right of centre so the hello bubble sits beside her head
+      G.chef = makeDuck(IMG["chef/l-body"] ? HUMAN : CHEF, 238, Math.round(Math.min(Math.max(base + 12, floor), G.H - (innerHeight <= 720 ? 108 : G.sb + 96) - 70)), clamp((G.H - 170 - 300) / 190, 0.9, 1.45));
       if (G.chef.look === HUMAN) G.chef.scale *= 0.9; }
     G.chef.idleBob = true; G.steamT = 0.4;
     $("#t-title").textContent = GAME_TITLE;
-    $("#t-th").textContent = TAGLINE_TH;
+    $("#t-shopname").textContent = save.names.shop;
     $("#t-sub").textContent = TAGLINE_EN;
     G.day = null; G.cust = null; G.order = null;
     syncSoundIcon();
@@ -2227,7 +2228,7 @@ function openIntro(n) {
   const d = dayDef(n), tot = dayStarsTotal(d), prev = n > 1 ? dayDef(n - 1) : null;
   $("#in-rib").innerHTML = `ด่าน ${n}<small>Level ${n} · ${TIER_TH[d.tier]}</small>`;
   $("#in-title").innerHTML = `${d.th}<small>${d.en}</small>`;
-  $("#in-story").innerHTML = `<b>เชฟปัง:</b> “${d.story[0]}”<small>${d.story[1]}</small>`;
+  $("#in-story").innerHTML = `<b>${save.names.chef}:</b> “${d.story[0]}”<small>${d.story[1]}</small>`;
   $("#in-goal").innerHTML = `เป้าหมาย: เสิร์ฟ ${d.orders} ถาด<small>Goal: serve ${d.orders} pizzas${d.time ? ` · bonus coins under ${Math.round(d.time * (1 + getPerk("patience")))}s (optional)` : ""}</small>`;
   // review (dr eggbot): the star goal before each level = average score per pizza for 1/2/3 stars (same thresholds as the result)
   $("#in-stars").innerHTML = `<em class="in-sg">ดาวของด่านนี้ · คะแนนเฉลี่ยต่อถาด<small>Stars · average score per pizza</small></em>` + d.stars.map((v, i) => `<span>${miniStars(i + 1)}<b>${v}+</b></span>`).join("");
@@ -2279,7 +2280,7 @@ SCENES.dayend = {
     $("#de-total").innerHTML = `คะแนนรวม <b>${total}</b><small>1 ดาว ${tot[0]} · 2 ดาว ${tot[1]} · 3 ดาว ${tot[2]}</small>`;
     const lines = [["ไม่เป็นไรนะ ลองอีกครั้งกัน เชฟเชื่อว่าทำได้!", "That's okay, let's try again!"], ["ผ่านแล้ว! ด่านต่อไปเปิดแล้วนะ", "Cleared! The next level is open."],
       ["เก่งมาก! ลองเก็บ 3 ดาวไหม", "Great! Try for 3 stars?"], ["สุดยอดเลยเชฟ! ลูกค้าติดใจทุกคน", "Amazing! Every customer loved it."]];
-    $("#de-line").innerHTML = `<b>เชฟปัง:</b> “${lines[stars][0]}”<small>${lines[stars][1]}</small>`;
+    $("#de-line").innerHTML = `<b>${save.names.chef}:</b> “${lines[stars][0]}”<small>${lines[stars][1]}</small>`;
     // loop r3: "step to practise" = the lowest average part over this level's trays, only when it is below 0.9
     { const PL = { dough: ["แป้ง", "Dough"], sauce: ["ทาซอส", "Sauce"], cheese: ["โรยชีส", "Cheese"], toppings: ["วางท็อปปิ้ง", "Toppings"], bake: ["อบ", "Bake"], slice: ["หั่น", "Slice"] };
       const rs = D.results.filter((r) => r.parts), avg = {};
@@ -2331,7 +2332,7 @@ function slotHTML(kind) {
 }
 // loop r1: one atmosphere line per cosmetic card ("ไม่มีพลัง" is said once in the tab header instead of on every row)
 const SHOP_MOOD = {
-  "hat-classic": "หมวกขาวใบแรกของเชฟปัง", "hat-polka": "ลายจุดชมพู สดใสทั้งครัว",
+  "hat-classic": "หมวกขาวใบแรกของเชฟ", "hat-polka": "ลายจุดชมพู สดใสทั้งครัว",
   "plate-classic": "จานขาวเรียบ เข้ากับทุกสูตร",
   "decor-none": "ร้านโล่ง เห็นวิวบึงเต็มตา", "decor-lemon": "ต้นมะนาวเขียวสด หอมทั้งร้าน",
   "decor-painting": "ภาพบึงบัวยามเย็น แขวนกลางร้าน", "decor-stool": "เบาะเป็ดนุ่ม ๆ ให้ลูกค้านั่งรอ",
@@ -2500,8 +2501,8 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 let nameFirst = false;
 function applyNames() {
   const n = save.names;
-  const t = $("#t-shop"); if (t) t.textContent = n.shop;
-  $("#chef-say b").textContent = n.chef;
+  const t = $("#t-shopname"); if (t) t.textContent = n.shop;
+  document.querySelectorAll(".cn").forEach((e) => { e.textContent = n.chef; });
   if (G.scene === "creator") renderCreator();
 }
 function openNameCard(first) {
@@ -2600,7 +2601,7 @@ SCENES.album = {
 
 // ── tip jar "เลี้ยงพิซซ่าเชฟเป็ด" (UI only: gives nothing, charges nothing; Settings + shop page only) ──
 function tipJarHTML() {
-  return `<div class="tipjar"><div class="tj-h"><b>เลี้ยงพิซซ่าเชฟเป็ด</b><small>สนับสนุนทีมทำเกม · ไม่ได้ของหรือเหรียญเพิ่ม</small></div><div class="tj-row">${TIPS.map((t, i) => `<button class="tj" data-tip="${t.id}"><span class="tj-pz pz${i}"></span><b>${t.th}</b><em>${getStorePrice(t.id)}</em></button>`).join("")}</div></div>`;
+  return `<div class="tipjar"><div class="tj-h"><b>เลี้ยงพิซซ่าทีมทำเกม</b><small>สนับสนุนทีมทำเกม · ไม่ได้ของหรือเหรียญเพิ่ม</small></div><div class="tj-row">${TIPS.map((t, i) => `<button class="tj" data-tip="${t.id}"><span class="tj-pz pz${i}"></span><b>${t.th}</b><em>${getStorePrice(t.id)}</em></button>`).join("")}</div></div>`;
 }
 function wireTips(root) { root.querySelectorAll(".tj").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); tipTap(b.dataset.tip); })); }
 async function tipTap(id) {
@@ -2814,13 +2815,17 @@ const CHEF_LINES = [
 ];
 function chefSay(i) {
   const [th0, en0] = CHEF_LINES[i % CHEF_LINES.length], ch = G.chef; if (!ch) return;
-  const th = th0.replace("เชฟปัง", save.names.chef), en = en0.replace("Chef Pang", save.names.chef);
-  $("#chef-say b").textContent = save.names.chef;
+  const nm = save.names.chef, th = th0.replace("เชฟปัง", nm), en = en0.replace("Chef Pang", /[\u0E00-\u0E7F]/.test(nm) ? "your chef" : nm);
+  $("#chef-say b").textContent = nm;
   $("#chef-th").textContent = th; $("#chef-en").textContent = en;
   const el = $("#chef-say");
   show("#chef-say");
-  const lgo = $(".logo"), lgB = lgo && lgo.offsetHeight ? lgo.offsetTop + lgo.offsetHeight + 4 : G.st + 196; // push4: never over the chalk board
-  el.style.top = Math.round(Math.max(lgB, ch.y - duckH(ch) * 0.98 - (ch.look === HUMAN ? 0 : hatRise(hatImg(), duckH(ch))) - el.offsetHeight - 4)) + "px"; // above the hat, beside it
+  // polish-1202: the bubble sits BESIDE the chef's head (left of it), never over the face or hat; tail points right at her
+  const lgo = $(".logo"), lgB = lgo && lgo.offsetHeight ? lgo.offsetTop + lgo.offsetHeight + 6 : G.st + 196;
+  const im = duckImg(ch), hh = duckH(ch), cw = (im.width / im.height) * hh, headTop = ch.y - hh * 0.98;
+  const right = Math.round(ch.x - cw * 0.27), wB = Math.max(150, Math.min(228, right - 10));
+  el.style.width = wB + "px"; el.style.left = Math.max(8, right - wB) + "px"; el.classList.add("side");
+  el.style.top = Math.round(Math.max(lgB, headTop + hh * 0.06)) + "px";
   animIn(el);
   quackDuck(ch, true); ch.hop = 0.35;
 }
@@ -3059,6 +3064,7 @@ function wireUI() {
   // v5c creator + customer book
   wireBtn("#btn-creator-t", () => { G.creatorBack = "title"; goto("creator"); });
   wireBtn("#btn-album-t", () => { G.albumBack = "title"; goto("album"); });
+  wireBtn("#t-th", () => openNameCard(false)); wireBtn("#btn-names-t", () => openNameCard(false));
   wireBtn("#btn-creator-s", () => { G.creatorBack = "shop"; goto("creator"); });
   wireBtn("#cr-back", () => creatorBack());
   wireBtn("#btn-nm-ok", nameCardOk); wireBtn("#btn-nm-def", nameCardDefault);
@@ -3343,6 +3349,7 @@ export async function boot() {
   await preload((p) => { fill.style.width = Math.round(p * 100) + "%"; });
   TOP_ORDER.forEach((t) => { G.toppingIcons[t] = imgURL("top-" + t); });
   wireUI();
+  applyNames();
   resize();
   window.addEventListener("resize", resize);
   window.addEventListener("orientationchange", () => setTimeout(resize, 200));

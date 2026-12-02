@@ -1,6 +1,5 @@
 /* KabKab Rounded (= Mali by Cadson Demak, renamed; SIL OFL 1.1, see assets/fonts/OFL-KabKabRounded.txt) */
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202s4") format("woff2"); font-weight: 100 549; font-display: swap; }
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Bold.woff2?v=20261202s4") format("woff2"); font-weight: 550 900; font-display: swap; }
+@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202s4") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
   --cream: #FFF3DC; --cream2: #F8E6C4; --coral: #F49286; --coral2: #D67367; --deep-coral: #C8432F;
@@ -136,7 +135,6 @@ button.pill { cursor: default; }
 #btn-start.pop { animation: popc .16s ease-out; }
 #btn-sound { left: 14px; bottom: calc(var(--sb) + 10px); }
 .shop-btn { font-size: 15px; padding: 4px 14px 6px; }
-#btn-shop-t { right: 14px; bottom: calc(var(--sb) + 96px); }
 .t-hint { position: absolute; left: 14px; bottom: calc(var(--sb) + 100px); font-size: 13px; background: var(--grain), rgba(255,243,220,.92); border: 2px solid var(--line); border-radius: 14px; padding: 2px 10px 3px; line-height: 1.5; transform: rotate(4deg); text-align: center; }
 
 /* ── bubble (speech panel like reference) ── */
@@ -958,8 +956,6 @@ small { font-weight: 400; }
 #toast.board.tight span { font-size: 16px; }
 
 /* ── v5c creator «แต่งตัวเชฟ» + title entry buttons ── */
-#btn-creator-t { right: 14px; bottom: calc(var(--sb) + 150px); }
-#btn-album-t { left: 14px; bottom: calc(var(--sb) + 150px); }
 #title-ui .shop-btn { font-weight: 400; min-width: 112px; padding: 4px 12px 6px; }
 #creator, #album { left: 0; right: 0; top: 0; bottom: 0; }
 #creator > *, #album > * { position: absolute; }
@@ -1094,3 +1090,19 @@ body.rm .crt-i, body.rm .cr-sw .sw { transition: none; }
 .cr-name { flex-wrap: wrap; white-space: normal; align-items: center; }
 .cn-t { white-space: nowrap; }
 .cn-pk { flex: 0 0 100%; order: 3; margin-top: -1px; }
+
+/* polish-1202: Thai-only UI outside the title (English sub-lines hidden); one thin KabKab weight everywhere */
+.en-x { display: none !important; }
+#title-ui small { font-size: 13px; }
+
+/* polish-1202 title: shop name is the chalk subtitle (tap to rename), bottom bar of cream cards like the map */
+#title-ui .t-th { display: inline-flex; align-items: center; gap: 6px; margin: 2px auto 0; padding: 0 6px; background: none; border: 0; font-family: var(--th); color: var(--chalk-y); font-size: 21px; line-height: 1.5; cursor: pointer; max-width: 100%; white-space: nowrap; }
+#title-ui .t-th .t-pen { flex: none; color: var(--chalk); opacity: .85; }
+#title-ui .t-sub { font-size: 13px; }
+.t-tiles { left: 10px; right: 10px; bottom: calc(var(--sb) - 2px); }
+.t-tiles .tile { min-height: 84px; }
+.t-tiles .tile small { font-size: 13px; color: #6f5040; opacity: .9; }
+#title-ui #btn-start { bottom: calc(var(--sb) + 96px); }
+@media (max-height: 720px) { #title-ui #btn-start { bottom: 100px; } .t-tiles { bottom: 8px; } .t-tiles .tile img { height: 40px; } .t-tiles .tile { min-height: 74px; } }
+#chef-say.side::after { right: -10px; bottom: auto; top: 26px; border-bottom: 0; border-top: 2.5px solid var(--line); }
+#chef-say span { font-size: 15px; }
