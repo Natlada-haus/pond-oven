@@ -254,7 +254,7 @@ function bg(name) {
   } else if (name === "creator") { // v5c creator stage: the staged shop plate, chef lifted out (cream until it has loaded)
     const e = extents(), r = (G.crL || crLayout()).stage, im = IMG["creator/chef-stage"];
     g.fillStyle = "#E9B9A0"; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
-    if (im) g.drawImage(im, r.x, r.y, 1024 * r.k, 1536 * r.k);
+    if (im) { edgeFill(g, im, { x: r.x, y: r.y, w: 1024 * r.k, h: 1536 * r.k }); g.drawImage(im, r.x, r.y, 1024 * r.k, 1536 * r.k); }
   } else if (name === "oven") { const r = L.bgOven; edgeFill(g, IMG["bg-oven"], r); g.drawImage(IMG["bg-oven"], r.x, r.y, r.w, r.h); }
   else if (name === "book") { // cookbook: warm dark desk behind the book
     const e = extents(), gr = g.createRadialGradient(195, (e.y0 + e.y1) * 0.35, 20, 195, (e.y0 + e.y1) * 0.4, (e.y1 - e.y0) * 0.8);
@@ -2617,7 +2617,7 @@ const LOOK_SLOT = Object.fromEntries(LOOK_TABS.map((t) => [t.kind, t.k]));
 const COIN_IMG = () => UI("ui-coin");
 function crLayout() {
   const H = G.H, sb = G.sb, st = G.st, panelH = Math.round(clamp(H - sb - st - 430, 296, 384)), panelTop = Math.round(H - sb - panelH + 14), skinTop = panelTop - 56;
-  const e = extents(), k = Math.max(390 / 1024, (panelTop + 24 - e.y0) / 1536);
+  const e = extents(), k = Math.max(390 / 1024, (e.x1 - e.x0) / 1024, (panelTop + 24 - e.y0) / 1536); // polish-1202: the stage covers the full width (tablets: no flat band at the side)
   const x = clamp(195 - 500 * k, e.x1 - 1024 * k, e.x0), y = e.y0;
   // the chef: as painted on the rug when there is room; on short screens smaller, feet just above the skin row
   const P = CHEF_ON_PLATE, full = 1000 * P.k * k, feet0 = y + (P.y + 1000 * P.k) * k, top0 = st + 104;
