@@ -2442,7 +2442,11 @@ const classicHatURL = () => {
 };
 const itemImg = (it) => (it.img ? imgURL(it.img) : it.kind === "hat" ? classicHatURL() : "");
 const equippedId = (kind) => (kind === "decor" ? save.decorEq : save[kind]);
+// polish-1202 (batch 9): placed cosmetic decor (lemon tree …) — the plain-shop slot never says «ร้านโล่ง» while something stands in the shop
+const placedDecor = () => SHOP.filter((it) => it.cosmetic && owns(it.id) && !save.decorOff[it.id]);
 function slotHTML(kind) {
+  const pd = kind === "decor" && save.decorEq === "decor-none" ? placedDecor() : [];
+  if (pd.length) return `<div class="slot"><img src="${itemImg(pd[0])}" alt=""><span><b>${pd[0].th}</b><span class="sl"><em>${pd.length > 1 ? `วางอยู่ ${pd.length} ชิ้น` : "วางในร้านอยู่"}</em></span></span></div>`;
   const it = shopItem(equippedId(kind)) || shopItem(kind === "decor" ? "decor-none" : kind + "-classic"), t = tierOf(save, it.id);
   const line = PERKS[it.id] ? `${STAT_ICON[PERKS[it.id].ico]}<em>${perkLine(it.id, t).replace(/^[^+−\d]*/, "")}</em>` : `<em>${it.price ? "ของแต่งสวย" : "ของเริ่มต้น"}</em>`;
   return `<div class="slot">${it.img || kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty"><img src="${imgURL("ui/ico-empty")}" alt=""></span>`}<span><b>${it.th}</b><span class="sl">${line}</span></span></div>`;
@@ -2473,7 +2477,8 @@ function renderShop() {
   const items = SHOP.filter((it) => it.kind === shopTab && (!it.img || IMG[it.img]));
   const row = (it) => {
     const P = PERKS[it.id], t = tierOf(save, it.id), own = P ? t > 0 : owns(it.id);
-    const on = it.cosmetic ? own && !save.decorOff[it.id] : equippedId(it.kind) === it.id;
+    const plain = it.id === "decor-none", anyPlaced = plain && placedDecor().length > 0;
+    const on = it.cosmetic ? own && !save.decorOff[it.id] : equippedId(it.kind) === it.id && !anyPlaced;
     const pips = P ? `<span class="pips">${[1, 2, 3].map((k) => `<i class="${k <= t ? "on" : ""}"></i>`).join("")}</span>` : "";
     let eff;
     if (P) eff = `${STAT_ICON[P.ico]}<span>${perkLine(it.id, Math.max(1, t))}${t > 0 && t < 3 ? ` <b class="nx">→ ขั้น ${t + 1}: ${perkLine(it.id, t + 1).match(/[+−]?[\d.]+\s?(%|วิ|°|เหรียญ|คะแนน)?/g)?.[0] || ""}</b>` : ""}</span>`;
@@ -2482,10 +2487,11 @@ function renderShop() {
     let btn;
     if (P && !own) btn = `<button class="buy buyp${save.coins < P.cost[0] ? " poor" : ""}" data-id="${it.id}" data-a="buy">ซื้อ<small><i class="coin"></i>${P.cost[0]}</small></button>`;
     else if (!P && !own) btn = `<button class="buy buyp${save.coins < it.price ? " poor" : ""}" data-id="${it.id}" data-a="buy">ซื้อ<small><i class="coin"></i>${it.price}</small></button>`;
+    else if (anyPlaced) btn = `<button class="buy use" data-id="${it.id}" data-a="clear">เก็บของแต่ง</button>`;
     else if (it.cosmetic) btn = `<button class="buy ${on ? "on" : "use"}" data-id="${it.id}" data-a="toggle">${on ? "วางอยู่" : "วางในร้าน"}</button>`;
     else if (!on) btn = `<button class="buy use" data-id="${it.id}" data-a="wear">ใส่</button>`;
     else if (P && t < 3) btn = `<button class="buy up${save.coins < P.cost[t] ? " poor" : ""}" data-id="${it.id}" data-a="up">อัปขั้น ${t + 1}<small><i class="coin"></i>${P.cost[t]}</small></button>`;
-    else btn = `<button class="buy on" data-id="${it.id}" data-a="none">${P ? "ขั้นสูงสุด" : "ใส่อยู่"}</button>`;
+    else btn = `<button class="buy on" data-id="${it.id}" data-a="none">${P ? "ขั้นสูงสุด" : plain ? "เลือกอยู่" : "ใส่อยู่"}</button>`;
     const img = it.img || it.kind === "hat" ? `<img src="${itemImg(it)}" alt="">` : `<span class="slot-empty big"><img src="${imgURL("ui/ico-empty")}" alt=""></span>`;
     return `<div class="prow${on ? " on" : ""}">${img}<div class="pt"><b>${it.th} ${pips}</b><span class="eff">${eff}</span></div>${btn}</div>`;
   };
@@ -2528,6 +2534,7 @@ function shopAction(id, act) {
     save.owned[id] = t + 1; audio.fanfare(true); toast(`อัปเป็นขั้น ${t + 1} แล้ว!`, `Upgraded to tier ${t + 1}`);
     for (let i = 0; i < 8; i++) fx("star", 195 + (Math.random() - 0.5) * 200, G.L.bgDio.toY(700) + (Math.random() - 0.5) * 160, { sp: 40 });
   } else if (act === "wear") wear();
+  else if (act === "clear") { placedDecor().forEach((d) => (save.decorOff[d.id] = true)); save.decorEq = "decor-none"; }
   else if (act === "toggle") { if (save.decorOff[id]) delete save.decorOff[id]; else save.decorOff[id] = true; }
   if (it.kind === "hat" && G.chef) { G.chef.hop = 0.45; quackDuck(G.chef, true); }
   persist(); setCoins(true); G.bgs = {}; renderShop();

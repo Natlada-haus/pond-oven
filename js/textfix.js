@@ -21,7 +21,7 @@ function fixText(tn) {
   const p = tn.parentElement; if (!p || p.closest("script,style,textarea,input,[data-noglue]")) return;
   const raw = s.replace(STRIP, ""), TH = /[\u0E01-\u0E4E]/;
   const out = raw.replace(RX, (m, i) => { const a = raw[i - 1], b = raw[i + m.length]; return (a && TH.test(a) && !/[\u0E40-\u0E44]/.test(a) ? ZW : "") + MAP[m] + (b && TH.test(b) && !/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\u0E30\u0E32\u0E33\u0E45]/.test(b) ? ZW : ""); });
-  const o2 = out.replace(/ · /g, "\u00A0· ").replace(/ ๆ/g, "\u00A0ๆ"); // a «·» separator never starts a line
+  const o2 = out.replace(/\u200B+/g, ZW).replace(/ · /g, "\u00A0· ").replace(/ ๆ/g, "\u00A0ๆ"); // a «·» separator never starts a line
   if (o2 !== s) tn.nodeValue = o2;
 }
 const EN_SEL = "small, .i-en, .tut-en, #say-en, #b-line-en, #rc-en, #r-rib-en, #toast-en, #share-go-en, #demo-en, [id$='-en']";
