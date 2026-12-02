@@ -2185,10 +2185,16 @@ function ingIcon(spec) {
 }
 function cbLayout() {
   const H = G.H, sb = G.sb, st = G.st;
-  const tilesTop = H - sb - 22 - 88, bannerTop = tilesTop - 128, pageTop = st + 60;
+  const pageTop = st + 60;
+  // polish-1202: on short logical screens (tablets) the book AND the whole bottom area (ribbon, ingredient strip, seal, tiles, footer)
+  // shrink together by kb, so the strip/tiles match the book width instead of staying phone-scale (753 = book 561 − overlap 46 + bottom 238)
+  const kb = Math.min(1, (H - sb - pageTop) / 753);
+  if (kb < 1) { const ph = 561 * kb, pw = 374 * kb, bannerTop = pageTop + ph - 46 * kb;
+    return { tilesTop: bannerTop + 128, bannerTop, pageTop, pw, ph, kb, left: Math.round((390 - pw) / 2) }; }
+  const tilesTop = H - sb - 22 - 88, bannerTop = tilesTop - 128;
   let ph = Math.min(561, bannerTop + 46 - pageTop), pw = ph * 2 / 3;
   if (pw > 374) { pw = 374; ph = 561; }
-  return { tilesTop, bannerTop, pageTop, pw, ph, left: Math.round((390 - pw) / 2) };
+  return { tilesTop, bannerTop, pageTop, pw, ph, kb: 1, left: Math.round((390 - pw) / 2) };
 }
 function renderCookbook(anim) {
   const page = G.cbPage, P = PAGES[page - 1], Lt = cbLayout(), k = Lt.pw / 374, el = $("#cookbook");
@@ -2198,7 +2204,7 @@ function renderCookbook(anim) {
     <button class="cb-rb" id="cb-tasks" style="right:64px;top:${G.st + 4}px" aria-label="royal decrees"><img src="${UI("ui-tasks")}" alt="">${questBadge()}</button>
     <button class="cb-rb" id="cb-cog" style="right:12px;top:${G.st + 4}px" aria-label="settings"><img src="${UI("ui-cog")}" alt=""></button>${coinHTML}`;
   h += `<div class="cb-page" style="left:${Lt.left}px;top:${Lt.pageTop}px;width:${Lt.pw}px;height:${Lt.ph}px"><canvas id="cb-cv"></canvas></div>`;
-  h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(64 * k)}px;padding:${(5 * k).toFixed(1)}px ${(16 * k).toFixed(1)}px">
+  h += `<button class="cb-head lab" id="cb-head" style="top:${Lt.pageTop + 6 * k}px;width:${Math.round(300 * k)}px;height:${Math.round(70 * k)}px;padding:${(6 * k).toFixed(1)}px ${(16 * k).toFixed(1)}px">
     <b class="ink" style="font-size:${(17 * k).toFixed(1)}px">ตำราพิซซ่าของราชาเป็ด</b>
     <span class="ink" style="font-size:${Math.max(11, 11 * k).toFixed(1)}px">${k < 0.95 ? "เล่ม 1 · " : "เล่ม 1 · หมู่บ้านเป็ด · "}<img src="${UI("ui-star")}" alt=""> ${levelStars()}/60${k < 0.8 ? "" : " · ดูชั้นตำรา"}</span></button>`;
   for (let i = 0; i < 5; i++) {
@@ -2217,6 +2223,7 @@ function renderCookbook(anim) {
   const curN = levelState(cur) === "cur" ? cur : 0, curPage = curN ? LV(curN).page : 0;
   // polish-1202 (C): no «เล่นอยู่ตรงนี้» tag — the player's own chef (current look, small, whole body) stands beside the current node
   if (curN && curPage === page) h += `<div class="here" id="cb-here" aria-hidden="true"><img class="hb" src="${chefBodyURL()}" alt=""></div>`;
+  h += `<div class="cb-bot" style="left:0;top:0;width:390px;height:${G.H}px;transform-origin:195px ${Lt.bannerTop}px;transform:scale(${Lt.kb.toFixed(4)})">`;
   // page-corner tabs (fix1201: a dot + hint on the tab that leads to the page with the current level)
   const tabY = Lt.bannerTop - 26, toCur = curPage && curPage !== page ? (curPage > page ? "r" : "l") : "";
   h += `<button class="cb-tab l${page === 1 ? " off" : ""}${toCur === "l" ? " has-cur" : ""}" id="cb-prev" style="top:${tabY}px" aria-label="previous page"><img src="${UI("ui-tabL")}" alt="">${toCur === "l" ? `<i class="tab-dot"></i>` : ""}</button>
@@ -2238,7 +2245,7 @@ function renderCookbook(anim) {
   // tile bar (icon set C)
   const tile = (id, img, th, en, hot) => `<button class="tile${hot ? " hot" : ""}" id="${id}"><img src="${UI(img)}" alt=""><b>${th}</b><small>${en}</small>${id === "t-daily" ? questBadge() : ""}</button>`;
   h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดลูกค้า", "Customers")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
-  h += `<div class="cb-foot" style="top:${Lt.tilesTop + 92}px">${curN ? `ด่านที่เล่นอยู่: ด่าน ${curN} · ${LV(curN).th}` : "ผ่านครบทุกด่านแล้ว"} · หน้า ${page}/4</div>`;
+  h += `<div class="cb-foot" style="top:${Lt.tilesTop + 92}px">${curN ? `ด่านที่เล่นอยู่: ด่าน ${curN} · ${LV(curN).th}` : "ผ่านครบทุกด่านแล้ว"} · หน้า ${page}/4</div></div>`;
   el.innerHTML = h;
   // page art
   const cvEl = $("#cb-cv"), dpr = Math.min(G.dpr, 2.5);
@@ -2265,22 +2272,24 @@ function renderCookbook(anim) {
 function placeLabels() {
   const nodes = [...document.querySelectorAll("#cookbook .node")], page = $(".cb-page"); if (!nodes.length || !page) return;
   const R = (e) => e.getBoundingClientRect(), pr = R(page);
-  const ring = (n) => { const b = R(n.querySelector(".nn") || n); const cx = b.left + b.width / 2, cy = b.top + b.height / 2, r = Math.max(b.width, b.height) / 2 + 5; return { l: cx - r, t: cy - r, r: cx + r, b: cy + r }; };
-  const rings = nodes.map(ring);
-  const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
   const rect = (e) => { const b = R(e); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+  const ring = (n) => { const b = R(n.querySelector(".nn") || n); const cx = b.left + b.width / 2, cy = b.top + b.height / 2, r = Math.max(b.width, b.height) / 2 + 5; return { l: cx - r, t: cy - r, r: cx + r, b: cy + r }; };
+  const pad = (q, m) => ({ l: q.l - m, t: q.t - m, r: q.r + m, b: q.b + m });
+  // polish-1202: clearance — every node's ring, stars, padlock and seal are obstacles (with a margin), not just the ring
+  const rings = nodes.map((n) => [pad(ring(n), 3), ...[...n.querySelectorAll(".st,.lk,.royal-seal")].map((e) => pad(rect(e), 3))]);
+  const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
   const placed = [];
   nodes.forEach((n, i) => {
     const nm = n.querySelector(".nm"); if (!nm) return;
     let best = null;
-    for (const cls of ["", "sr", "sl"]) {
-      nm.classList.remove("sr", "sl"); if (cls) nm.classList.add(cls);
-      const b = rect(nm); let cost = 0;
-      rings.forEach((rg, j) => { if (j !== i) cost += ov(b, rg); }); placed.forEach((q) => { cost += ov(b, q); });
+    for (const cls of ["", "sr", "sl", "br", "bl"]) {
+      nm.classList.remove("sr", "sl", "br", "bl"); if (cls) nm.classList.add(cls);
+      const b = pad(rect(nm), 4); let cost = 0;
+      rings.forEach((rg, j) => rg.forEach((q, m) => { if (j !== i || m > 0) cost += ov(b, q); })); placed.forEach((q) => { cost += ov(b, q); });
       cost += (Math.max(0, pr.left + 22 - b.l) + Math.max(0, b.r - (pr.right - 10)) + Math.max(0, b.b - (pr.bottom - 6))) * 60;
       if (!best || cost < best.cost) best = { cost, cls }; if (cost === 0) break;
     }
-    nm.classList.remove("sr", "sl"); if (best.cls) nm.classList.add(best.cls);
+    nm.classList.remove("sr", "sl", "br", "bl"); if (best.cls) nm.classList.add(best.cls);
     placed.push(rect(nm));
   });
 }

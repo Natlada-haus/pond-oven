@@ -479,7 +479,7 @@ input[type=range] { width: 140px; accent-color: var(--mint); touch-action: auto;
 .node .lk { position: absolute; top: -12px; right: -14px; width: 24px; height: 24px; object-fit: contain; }
 .node .royal-seal { position: absolute; left: -22px; top: -16px; width: 26px; height: 26px; transform: rotate(-12deg); }
 .node.cur .royal-seal { left: auto; right: -22px; transform: rotate(12deg); } /* fix1201: keeps the left side free for the you-are-here marker */
-.node .nm { position: absolute; top: 47px; left: 50%; transform: translateX(-50%) rotate(-1deg); white-space: nowrap; font-family: var(--th); font-size: 12px; font-weight: 400; line-height: 1.5; padding: 2px 12px 3px; min-width: 70px; }
+.node .nm { position: absolute; top: 52px; left: 50%; transform: translateX(-50%) rotate(-1deg); white-space: nowrap; font-family: var(--th); font-size: 12px; font-weight: 400; line-height: 1.5; padding: 2px 12px 3px; min-width: 70px; }
 .node.todo .nm { opacity: .85; }
 .node .spk { position: absolute; pointer-events: none; animation: spk 2.6s ease-in-out infinite; }
 .node .spk.s1 { left: -16px; top: -14px; width: 18px; }
@@ -1146,8 +1146,8 @@ body.rm .here .hb { animation: none !important; }
 .bn-ribbon { left: 50%; width: max-content; max-width: 330px; height: auto; min-height: 44px; transform: translateX(-50%); margin-top: 16px; padding: 7px 26px 8px; background: none;
   border-style: solid; border-color: transparent; border-image: url("../assets/img/ui/chalk-section.webp") 52 78 52 78 fill / 13px 19px 13px 19px / 0 stretch; filter: drop-shadow(0 3px 2px rgba(60,25,10,.3)); }
 .bn-ribbon b { color: #FFF8E6 !important; font-size: 18px; line-height: 1.35; text-shadow: none; transform: none; white-space: nowrap; letter-spacing: .2px; }
-.bn-strip { width: 296px; }
-.bn-seal { right: 3px; width: 68px; height: 72px; }
+.bn-strip { width: 286px; }
+.bn-seal { right: 1px; width: 68px; height: 72px; }
 .cb-coin { width: 132px; height: 58px; background: url("../assets/img/ui/coin-plaque.webp") center/100% 100% no-repeat; padding-top: 12px; }
 .cb-coin b { color: #6B3E2A; text-shadow: none; font-size: 18px; }
 .cb-coin img { width: 22px; height: 22px; }
@@ -1180,8 +1180,8 @@ body.tut-on #i-th, body.tut-on #i-en { display: none !important; }
 #title-ui .t-th { pointer-events: auto; min-height: 38px; position: relative; z-index: 2; }
 .cb-rb, .tile { pointer-events: auto; touch-action: manipulation; }
 .nm-l small { font-size: 13px; color: #6f5040; }
-.node .nm.sr { top: 9px; left: calc(100% + 4px); transform: rotate(-1deg); }
-.node .nm.sl { top: 9px; left: auto; right: calc(100% + 4px); transform: rotate(-1deg); }
+.node .nm.sr { top: 9px; left: calc(100% + 8px); transform: rotate(-1deg); }
+.node .nm.sl { top: 9px; left: auto; right: calc(100% + 8px); transform: rotate(-1deg); }
 /* polish-1202 (batch 2): colour swatches get a 44px touch target (36px dot + invisible 4px halo) */
 .cr-sw .sw { width: 36px; height: 36px; position: relative; flex: none; }
 .cr-sw .sw::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
@@ -1193,3 +1193,7 @@ body.tut-on #i-th, body.tut-on #i-en { display: none !important; }
 .set-panel.scroll .set-x ~ .set-ribbon { margin-right: 48px; margin-left: 0; padding-left: 10px; padding-right: 10px; }
 
 .buy small, .buy small * { font-weight: 700; } /* polish-1202: the price number keeps the bold cut */
+/* polish-1202: tablet map — bottom area scaled with the book */
+#cookbook > .cb-bot { pointer-events: none; }
+.cb-bot > * { position: absolute; pointer-events: auto; }
+.node .nm.br { transform: translateX(-18%) rotate(-1deg); } .node .nm.bl { transform: translateX(-82%) rotate(-1deg); }
