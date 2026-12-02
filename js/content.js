@@ -292,16 +292,24 @@ export const SHOP = [
   { id: "decor-lemon", kind: "decor", th: "ต้นมะนาว", en: "Lemon tree", price: 120, img: "decor-0", cosmetic: true },
   { id: "decor-painting", kind: "decor", th: "ภาพบึงบัว", en: "Lily-pond painting", price: 300, img: "decor-2", cosmetic: true },
   { id: "decor-stool", kind: "decor", th: "เก้าอี้เป็ดนุ่ม", en: "Duck cushion stool", price: 360, img: "decor-3", cosmetic: true },
+  { id: "decor-bunting", kind: "decor", th: "ธงราวปาร์ตี้", en: "Party bunting", price: 180, img: "shop/decor-bunting", cosmetic: true },
+  { id: "decor-lotus", kind: "decor", th: "กระถางบัวเป็ดยาง", en: "Lotus pot", price: 220, img: "shop/decor-lotus", cosmetic: true },
+  { id: "decor-cat", kind: "decor", th: "แมวนำโชค", en: "Lucky cat", price: 260, img: "shop/decor-cat", cosmetic: true },
+  { id: "decor-board", kind: "decor", th: "ป้ายชอล์กพิซซ่า", en: "Chalk sandwich board", price: 280, img: "shop/decor-board", cosmetic: true },
 ];
 // v5 item ids → v5c ids (silent save migration; owners get tier 1 of the new perk item)
 export const SHOP_RENAME = { "hat-mint": "hat-sage", "hat-beanie": "hat-knead", "hat-royal": "hat-crown", "plate-sage": "plate-daisy", "plate-wood": "plate-board", "plate-lily": "plate-cream" };
 // decor anchors in bg-shop image px: bottom-centre (x, y) and height h
 export const DECOR_POS = {
-  "decor-lemon": { x: 818, y: 1012, h: 330 },
+  "decor-lemon": { x: 818, y: 1012, h: 330, front: true },
   "decor-lantern": { x: 700, y: 400, h: 260 },
   "decor-painting": { x: 472, y: 392, h: 150 },
-  "decor-stool": { x: 250, y: 1080, h: 190 },
+  "decor-stool": { x: 250, y: 1080, h: 190, front: true },
   "decor-herb": { x: 610, y: 792, h: 120 },
+  "decor-bunting": { x: 270, y: 335, h: 72 },
+  "decor-lotus": { x: 705, y: 1265, h: 195, front: true },
+  "decor-cat": { x: 560, y: 1215, h: 175, front: true },
+  "decor-board": { x: 410, y: 1305, h: 270, front: true },
 };
 
 // ── v5c: ONE mode. Difficulty knobs come from the level only (perks are applied in game.js via getPerk). ──

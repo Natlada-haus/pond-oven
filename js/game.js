@@ -1,7 +1,7 @@
 import { GAME_TITLE, TAGLINE_TH, TAGLINE_EN, VERSION, STORAGE_KEY, PAL, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
 import { REWARDS, TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine, LOOKS, LOOK_TABS, LOOK_DEFAULT, SKINS, CHEF_ON_PLATE, CHEF_SPR, SPECIALS } from "./content.js";
 import { BOOK, PAGES, ZONES, ZONE_RECT, SHELF } from "./levels/book01.js";
-import { PERKS, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
+import { PERKS, DECOR_PERKS, DECOR_TOTAL_CAP, decorTotal, decorLine, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
 import { questState, questEvent, questText, progressOf, allDone, REWARD, dateStr } from "./quests.js";
 import { fx, fxInit, fxUpdate, fxDraw, fxCount, fxReduced, fxQuality, fxClear, FX_MAX } from "./fx.js";
 import { prepareTiers, composite } from "./cookbook.js";
@@ -2335,11 +2335,12 @@ const SHOP_MOOD = {
   "plate-classic": "จานขาวเรียบ เข้ากับทุกสูตร",
   "decor-none": "ร้านโล่ง เห็นวิวบึงเต็มตา", "decor-lemon": "ต้นมะนาวเขียวสด หอมทั้งร้าน",
   "decor-painting": "ภาพบึงบัวยามเย็น แขวนกลางร้าน", "decor-stool": "เบาะเป็ดนุ่ม ๆ ให้ลูกค้านั่งรอ",
+  "decor-bunting": "ธงสีสดแขวนใต้กันสาด", "decor-lotus": "บัวบานพร้อมเป็ดยางตัวน้อย", "decor-cat": "แมวกวักเหรียญมาให้", "decor-board": "ป้ายชอล์กวาดมือหน้าร้าน",
 };
 const SHOP_HEAD = {
   hat: ["หมวก", "หมวกพลังช่วยทักษะเล็กน้อย · ใบที่ไม่มีไอคอนพลังเป็นของแต่งสวย ไม่มีพลัง"],
   plate: ["จาน", "จานพลังช่วยเรื่องลูกค้า · จานเรียบเป็นของเริ่มต้น"],
-  decor: ["ของแต่งร้าน", "ของแต่งสวย ไม่มีพลัง · ชิ้นที่มีไอคอนพลังช่วยเรื่องเวลา"],
+  decor: ["ของแต่งร้าน", "วางของแต่งในร้านให้สวย · ชิ้นที่มีโบนัสช่วยเล่นนิดหน่อย ซื้อด้วยเหรียญในเกมเท่านั้น"],
 };
 function renderShop() {
   document.querySelectorAll("#shop-tabs .tab").forEach((t) => t.classList.toggle("on", t.dataset.k === shopTab));
@@ -2357,6 +2358,7 @@ function renderShop() {
     const pips = P ? `<span class="pips">${[1, 2, 3].map((k) => `<i class="${k <= t ? "on" : ""}"></i>`).join("")}</span>` : "";
     let eff;
     if (P) eff = `${STAT_ICON[P.ico]}<span>${perkLine(it.id, Math.max(1, t))}${t > 0 && t < 3 ? ` <b class="nx">→ ขั้น ${t + 1}: ${perkLine(it.id, t + 1).match(/[+−]?[\d.]+\s?(%|วิ|°|เหรียญ|คะแนน)?/g)?.[0] || ""}</b>` : ""}</span>`;
+    else if (DECOR_PERKS[it.id]) eff = `${STAT_ICON[DECOR_PERKS[it.id].ico]}<span class="dp">โบนัสเมื่อวางในร้าน: ${decorLine(it.id)}</span>`;
     else eff = `<span class="mood">${SHOP_MOOD[it.id] || (it.price ? "ของแต่งสวย" : "ของเริ่มต้น")}</span>`;
     let btn;
     if (P && !own) btn = `<button class="buy buyp${save.coins < P.cost[0] ? " poor" : ""}" data-id="${it.id}" data-a="buy">ซื้อ<small><i class="coin"></i>${P.cost[0]}</small></button>`;
@@ -2370,12 +2372,13 @@ function renderShop() {
   };
   const hd = SHOP_HEAD[shopTab];
   // fix1201 shop: coin shop = play coins only; two sections — looks only (no perk) first, then chef's tools (perks)
-  const looks = items.filter((it) => !PERKS[it.id]), tools = items.filter((it) => PERKS[it.id]);
+  const placed = items.filter((it) => DECOR_PERKS[it.id]), looks = items.filter((it) => !PERKS[it.id] && !DECOR_PERKS[it.id]), tools = items.filter((it) => PERKS[it.id]);
   const sec = (th, en) => `<div class="shop-sec"><b>${th}</b><small>${en}</small></div>`;
   $("#shop-grid").innerHTML = (hd ? `<div class="shop-sub">${hd[1]}</div>` : "") +
     (looks.length ? sec("ของแต่ง · สวยอย่างเดียว", "Looks only · no power") + looks.map(row).join("") : "") +
+    (placed.length ? sec("ของแต่งวางในร้าน · โบนัสเล็กน้อย", `Placed decor · small bonus · now +${Math.round(decorTotal(save) * 100)}% (max +${Math.round(DECOR_TOTAL_CAP * 100)}%)`) + placed.map(row).join("") : "") +
     (tools.length ? sec("เครื่องมือเชฟ · ช่วยเล่น", "Chef's tools · small help") + tools.map(row).join("") : "") +
-    `<div class="shop-note">ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ</div>`;
+    `<div class="shop-note">${shopTab === "decor" ? "ของแต่งวางได้หลายชิ้น · โบนัสรวมสูงสุด +15% · ทุกด่านได้ 3 ดาวได้แม้ไม่มีของ" : "ใส่ได้หมวดละ 1 ชิ้น · อัปเกรดได้ 3 ขั้น · ทุกด่านผ่านได้แม้ไม่มีของ"}</div>`;
   $("#shop-grid").querySelectorAll(".buy").forEach((b) => b.addEventListener("click", (e) => { tapRipple(e); shopAction(b.dataset.id, b.dataset.a); }));
   $("#shop-grid").scrollTop = 0; moreCue();
 }
@@ -2459,7 +2462,7 @@ function crLayout() {
   return { panelTop, skinTop, panelH, stage: { x, y, k }, chef: { x: x + (P.x + CHEF_SPR.w * P.k / 2) * k, feet, h, painted: h >= full - 0.5 && feet === feet0 } };
 }
 const tileKey = (it) => it && it.tile ? "chef/" + it.tile : null;
-function lookTiles() { return LOOKS.filter((it) => it.kind === LOOK_TABS.find((t) => t.k === lookTab).kind && (!it.tile || IMG[tileKey(it)])); }
+function lookTiles() { const a = LOOKS.filter((it) => it.kind === LOOK_TABS.find((t) => t.k === lookTab).kind && (!it.tile || IMG[tileKey(it)])); return [...a.filter((it) => REWARDS[it.id]), ...a.filter((it) => !REWARDS[it.id])]; } // v6 s3: reward outfits first
 function renderCreator() {
   const el = $("#creator"), Lc = G.crL || (G.crL = crLayout());
   $("#cr-skin").style.top = Lc.skinTop + "px";
@@ -2700,7 +2703,7 @@ function drawDecor(c, r, layer) {
   for (const id in DECOR_POS) {
     const it0 = shopItem(id); if (!it0 || (it0.cosmetic ? !save.owned[id] || save.decorOff[id] : save.decorEq !== id)) continue;
     const it = it0, im = it && IMG[it.img], P = DECOR_POS[id]; if (!im) continue;
-    const front = id === "decor-lemon" || id === "decor-stool";
+    const front = !!P.front;
     if ((layer === "front") !== front) continue;
     const h = P.h * r.k, w = h * im.width / im.height, x = r.toX(P.x), y = r.toY(P.y);
     c.save();
@@ -3276,6 +3279,7 @@ function exposeHook() {
     setLook(o) { setLook(o || {}, true); return { ...save.look }; },
     getLook() { return { ...save.look }; },
     ownsLook,
+    decorTotal: () => decorTotal(save),
     clearLevel(n) { save.days[n] = Math.max(save.days[n] || 0, 1); persist(); if (G.scene === "album") renderAlbum(); },
     setMet(id, n) { save.met[id] = n; persist(); if (G.scene === "album") renderAlbum(); },
     looks: () => LOOKS.map((i) => ({ id: i.id, kind: i.kind, price: i.price, tile: i.tile, shown: !i.tile || !!IMG[tileKey(i)] })),

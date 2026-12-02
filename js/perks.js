@@ -18,6 +18,27 @@ export const PERKS = {
 function pc(v) { return Math.round(v * 100) + "%"; }
 const CLAMP = { scoreBonusPct: 0.05, doughTol: 0.16, bakeWindow: 0.16, sauceRing: 0.16, sauceSpeed: 0.35, coinMult: 0.1, patience: 0.2, bonusToppingChance: 0.2, memoryPreviewS: 2, forgiveSliceDeg: 12, newRecipeTip: 20, royalStarRelief: 7 };
 
+// ── v6 stage 3: PLACED DECOR perks. Every decor item that is owned and placed in the shop adds a tiny bonus (coins or play only, never real money).
+// Each is +2 %; the sum over everything placed is hard-capped at +15 % (DECOR_TOTAL_CAP, scaled down if ever exceeded) and sits on top of the
+// gear clamps. None of them touches star thresholds, the score bonus or the 3★ rules — every level stays 3★-able with no perks at all.
+export const DECOR_PERKS = {
+  "decor-lemon":    { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "decor-cat":      { stat: "coinMult",   v: 0.02, ico: "coin",  th: "เหรียญจากออเดอร์" },
+  "decor-painting": { stat: "patience",   v: 0.02, ico: "glass", th: "เวลาโบนัสด่านยากนานขึ้น" },
+  "decor-stool":    { stat: "doughTol",   v: 0.02, ico: "dough", th: "แผ่แป้งง่ายขึ้น" },
+  "decor-bunting":  { stat: "bakeWindow", v: 0.02, ico: "flame", th: "ช่วงอบพอดีกว้างขึ้น" },
+  "decor-lotus":    { stat: "sauceRing",  v: 0.02, ico: "leaf",  th: "วงซอสกว้างขึ้น" },
+  "decor-board":    { stat: "sauceSpeed", v: 0.02, ico: "bolt",  th: "ทาซอสเร็วขึ้น" },
+};
+export const DECOR_TOTAL_CAP = 0.15;
+export const decorPlaced = (save) => Object.keys(DECOR_PERKS).filter((id) => save.owned && save.owned[id] && !(save.decorOff && save.decorOff[id]));
+function decorScale(ids) { const t = ids.reduce((a, id) => a + DECOR_PERKS[id].v, 0); return t > DECOR_TOTAL_CAP ? DECOR_TOTAL_CAP / t : 1; }
+/** one decor bonus (fraction) for a stat, after the total cap */
+export function decorBonus(save, stat) { const ids = decorPlaced(save), k = decorScale(ids); return ids.reduce((a, id) => a + (DECOR_PERKS[id].stat === stat ? DECOR_PERKS[id].v * k : 0), 0); }
+/** total of all placed decor bonuses (fraction, ≤ 0.15) */
+export function decorTotal(save) { const ids = decorPlaced(save); return ids.reduce((a, id) => a + DECOR_PERKS[id].v, 0) * decorScale(ids); }
+export const decorLine = (id) => { const D = DECOR_PERKS[id]; return D ? `${D.th} +${Math.round(D.v * 100)}%` : ""; };
+
 /** save shape: save.owned[id] = tier (1..3); save.hat / save.plate / save.decorEq = equipped ids */
 export function tierOf(save, id) { const v = save.owned[id]; return v === true ? 1 : v | 0; }
 export function equippedIds(save) { return [save.hat, save.plate, save.decorEq].filter(Boolean); }
@@ -30,7 +51,7 @@ export function getPerkFrom(save, stat) {
     if (Array.isArray(P.stat)) { const k = P.stat.indexOf(stat); if (k >= 0) sum += v[k]; }
     else if (P.stat === stat) sum += v;
   }
-  return Math.min(sum, CLAMP[stat] ?? sum);
+  return Math.min(sum, CLAMP[stat] ?? sum) + decorBonus(save, stat);
 }
 export function perkLine(id, tier) { const P = PERKS[id]; if (!P) return ""; const t = Math.max(1, Math.min(3, tier)); return P.fx(P.tiers[t - 1], t); }
 // small hand-drawn stat icons (inline SVG, warm ink outline; no emoji)

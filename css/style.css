@@ -1,6 +1,6 @@
 /* KabKab Rounded (= Mali by Cadson Demak, renamed; SIL OFL 1.1, see assets/fonts/OFL-KabKabRounded.txt) */
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202s2") format("woff2"); font-weight: 100 549; font-display: swap; }
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Bold.woff2?v=20261202s2") format("woff2"); font-weight: 550 900; font-display: swap; }
+@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202s3") format("woff2"); font-weight: 100 549; font-display: swap; }
+@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Bold.woff2?v=20261202s3") format("woff2"); font-weight: 550 900; font-display: swap; }
 
 :root {
   --cream: #FFF3DC; --cream2: #F8E6C4; --coral: #F49286; --coral2: #D67367; --deep-coral: #C8432F;
@@ -1080,3 +1080,7 @@ body.rm .crt-i, body.rm .cr-sw .sw { transition: none; }
 .crti .pr.rwp { left: 2px; right: 2px; justify-content: center; padding: 0 2px; font-family: var(--th); font-size: 11px; line-height: 1.35; background: #FFE7A6; border-color: rgba(214,160,40,.8); color: #6B3E2A; white-space: nowrap; }
 .crti .pr.rwp small { font-size: 10px; margin-left: 2px; }
 .t-shop { margin-top: 14px; }
+/* v6 stage 3: thin Thai perk lines + footer */
+.cr-foot, .cr-foot small { font-weight: 300; }
+.eff .dp { font-weight: 300; color: #5a3a2a; }
+.eff .pk-ico { flex: none; }
