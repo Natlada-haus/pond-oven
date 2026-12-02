@@ -441,7 +441,7 @@ function quackDuck(d, happy = true) {
 // composite); a missing look piece falls back to the free defaults and is fetched in the background.
 const HUMAN = { sprite: "human", pitch: 1 };
 const SKIN_BASE = [236, 176, 121]; // mean skin colour of the body layer (measured on chef/l-skinmask)
-const LAYER_ORDER = ["top", "bottom", "shoes", "hair", "hat", "acc"];
+const LAYER_ORDER = ["bottom", "top", "shoes", "hair", "hat", "acc"]; // polish-1202: tops overlap bottoms
 let chefArtCache = {}, chefLayerAsked = {};
 const layerKey = (it) => it && it.layer ? "chef/l-" + it.layer : null;
 function lookLayerKeys(look) { return LAYER_ORDER.map((k) => layerKey(lookItem(look[k]))).filter(Boolean); }
@@ -455,34 +455,36 @@ function wantLayers(look) { // fetch what is missing once; rebuild the sprites w
 // rotated onto a target hue; near-white / grey pieces (toque, cream tee, sneakers) are tinted instead; outlines stay brown. Hair uses
 // natural-ish shades (honey, black, pastel pink). Cached per image + variant.
 const TARGET_HUES = [338, 205, 155, 268, 46, 18];
-const HAIR_VARS = [{ th: 42, sm: 1.05, lm: 1.55, sw: "#D9A650" }, { th: null, sm: 0.55, lm: 0.45, sw: "#3E2D27" }, { th: 345, sm: 0.8, lm: 2.05, sw: "#F2A9BC" }];
+// polish-1202: variants recolour only the piece's main fabric (or main hair) by multiplying a target colour onto the art's own
+// luminance; outlines, alpha and accent prints are untouched (no hue rotation, no white→clear, no fringe).
+const HAIR_VARS = [{ t: [196, 140, 74], sw: "#C48C4A" }, { t: [70, 50, 42], sw: "#46322A" }, { t: [238, 164, 182], sw: "#EEA4B6" }];
 const hueDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 function rgb2hsl(r, g, b) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; let h = 0, s = 0;
   if (d > 0) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; } return [h, s, l]; }
 function hsl2rgb(h, s, l) { h = ((h % 360) + 360) % 360; const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2; let r = 0, g = 0, b = 0;
   if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; } return [(r + m) * 255, (g + m) * 255, (b + m) * 255]; }
 const anaCache = new WeakMap(), varCache = {};
-function analyze(img) { // dominant hue (alpha/saturation weighted, outlines + near-white ignored) + a representative colour
+function analyze(img) { // dominant hue (alpha/saturation weighted, outlines + near-white ignored)
   if (anaCache.has(img)) return anaCache.get(img);
   const sw = 96, sh = Math.max(8, Math.round((96 * img.height) / img.width)), c = makeCanvas(sw, sh), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, sw, sh);
-  let out = { hue: 0, neutral: true, avg: [200, 170, 130] };
+  let out = { hue: 0, neutral: true };
   try {
-    const d = g.getImageData(0, 0, sw, sh).data; let vx = 0, vy = 0, wsum = 0, n = 0, chroma = 0, ar = 0, ag = 0, ab = 0;
+    const d = g.getImageData(0, 0, sw, sh).data; let vx = 0, vy = 0, wsum = 0, n = 0, chroma = 0;
     for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] < 200) continue; const [h, s, l] = rgb2hsl(d[i], d[i + 1], d[i + 2]); if (l < 0.3) continue; n++; ar += d[i]; ag += d[i + 1]; ab += d[i + 2];
+      if (d[i + 3] < 200) continue; const [h, s, l] = rgb2hsl(d[i], d[i + 1], d[i + 2]); if (l < 0.3) continue; n++;
       if (s > 0.3 && l < 0.88) { chroma++; vx += Math.cos((h * Math.PI) / 180) * s; vy += Math.sin((h * Math.PI) / 180) * s; wsum += s; }
     }
-    if (n) out = { hue: wsum ? ((Math.atan2(vy, vx) * 180) / Math.PI + 360) % 360 : 0, neutral: chroma / n < 0.2, avg: [ar / n, ag / n, ab / n] };
+    if (n) out = { hue: wsum ? ((Math.atan2(vy, vx) * 180) / Math.PI + 360) % 360 : 0, neutral: chroma / n < 0.2 };
   } catch (e) { /* tainted (file://) → treated as neutral */ }
   anaCache.set(img, out); return out;
 }
 const hashStr = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
-function variantsFor(it, img) { // 3 variants for a piece: [{th, sm, lm, tint, sw}]
+function variantsFor(it, img) { // 3 variants for a piece: [{t:[r,g,b], sw}]
   if (!it || !it.layer || !img) return [];
   if (it.kind === "c-hair") return HAIR_VARS;
   const a = analyze(img), out = [], st = hashStr(it.id) % TARGET_HUES.length;
   for (let k = 0; k < TARGET_HUES.length && out.length < 3; k++) { const th = TARGET_HUES[(st + k) % TARGET_HUES.length]; if (a.neutral || hueDiff(th, a.hue) >= 55) out.push(th); }
-  return out.map((th) => ({ th, sm: 1, lm: 1, tint: hsl2rgb(th, 0.55, 0.8), sw: `hsl(${th} 62% 68%)` }));
+  return out.map((th) => { const t = a.neutral ? hsl2rgb(th, 0.62, 0.8) : hsl2rgb(th, 0.5, 0.6); return { t, sw: `rgb(${t.map(Math.round).join(",")})` }; });
 }
 function recolored(it, v, img, k) { // → drawable (the original image when v === 0)
   if (!img || !v) return img;
@@ -490,15 +492,20 @@ function recolored(it, v, img, k) { // → drawable (the original image when v =
   const sp = variantsFor(it, img)[v - 1]; if (!sp) return img;
   try {
     const c = makeCanvas(img.width, img.height), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0);
-    const id = g.getImageData(0, 0, c.width, c.height), d = id.data, hair = it.kind === "c-hair", a = analyze(img), dh = sp.th == null ? 0 : sp.th - a.hue, tintOn = !hair && a.neutral && sp.tint;
-    for (let i = 0; i < d.length; i += 4) {
+    const id = g.getImageData(0, 0, c.width, c.height), d = id.data, hair = it.kind === "c-hair", a = analyze(img), N = d.length / 4;
+    const lum = new Float32Array(N), wt = new Float32Array(N); let ls = 0, ws = 0;
+    for (let p = 0, i = 0; p < N; p++, i += 4) {
       if (d[i + 3] === 0) continue;
-      let [h, s, l] = rgb2hsl(d[i], d[i + 1], d[i + 2]), fw = 1, ws = 1;
-      if (!hair) { fw = Math.min(1, Math.max(0, (l - 0.22) / 0.2)); ws = Math.min(1, Math.max(0, (s - 0.08) / 0.2)); if (fw === 0) continue; }
-      const nh = h + dh * ws * fw, ns = Math.min(1, s * (1 + (sp.sm - 1) * fw)), nl = Math.min(0.97, l * (1 + (sp.lm - 1) * fw));
-      let [r, gg, b] = hsl2rgb(nh, ns, nl);
-      if (tintOn) { const m = fw * (1 - ws); r = r * (1 - m) + (r * sp.tint[0]) / 255 * m; gg = gg * (1 - m) + (gg * sp.tint[1]) / 255 * m; b = b * (1 - m) + (b * sp.tint[2]) / 255 * m; }
-      d[i] = r; d[i + 1] = gg; d[i + 2] = b;
+      const L = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255, [h, s] = rgb2hsl(d[i], d[i + 1], d[i + 2]);
+      const line = hair ? Math.min(1, Math.max(0, (0.16 - L) / 0.08)) : Math.min(1, Math.max(0, (0.3 - L) / 0.12));
+      const sel = hair ? 1 : a.neutral ? 1 - Math.min(1, Math.max(0, (s - 0.22) / 0.18)) : Math.min(1, Math.max(0, (s - 0.12) / 0.12)) * (1 - Math.min(1, Math.max(0, (hueDiff(h, a.hue) - 28) / 18)));
+      lum[p] = L; wt[p] = sel * (1 - line); if (wt[p] > 0.5 && d[i + 3] > 200) { ls += L; ws++; }
+    }
+    const mean = ws ? ls / ws : 0.6, T = sp.t;
+    for (let p = 0, i = 0; p < N; p++, i += 4) {
+      const w = wt[p]; if (!w) continue;
+      const sh = lum[p] / mean;
+      for (let j = 0; j < 3; j++) { let v2 = T[j] * sh; if (sh > 1) v2 = T[j] + (255 - T[j]) * Math.min(1, (sh - 1) * 1.2); d[i + j] = d[i + j] * (1 - w) + Math.min(255, v2) * w; }
     }
     g.putImageData(id, 0, 0); return (varCache[ck] = c);
   } catch (e) { return img; }
@@ -519,16 +526,25 @@ function chefArt(look) {
     try {
       const mc = makeCanvas(W, H), mg = mc.getContext("2d", { willReadFrequently: true }); mg.drawImage(mask, 0, 0, W, H);
       const md = mg.getImageData(0, 0, W, H).data, id = g.getImageData(0, 0, W, H), d = id.data;
-      const rk = to.map((v, i) => v / SKIN_BASE[i]);
+      // polish-1202: luminance-preserving skin tint (line art + shading kept); blush/redness damped on darker tones
+      const W3 = [0.3, 0.59, 0.11], bl = SKIN_BASE[0] * W3[0] + SKIN_BASE[1] * W3[1] + SKIN_BASE[2] * W3[2], kd = skin >= 3 ? 0.45 : 1;
       for (let i = 0; i < d.length; i += 4) {
         const m = md[i + 3] / 255; if (m <= 0) continue;
-        for (let j = 0; j < 3; j++) d[i + j] = d[i + j] * (1 - m) + Math.min(255, d[i + j] * rk[j]) * m;
+        const lr = (d[i] * W3[0] + d[i + 1] * W3[1] + d[i + 2] * W3[2]) / bl;
+        for (let j = 0; j < 3; j++) { const t = Math.min(255, to[j] * (lr + (d[i + j] / SKIN_BASE[j] - lr) * kd)); d[i + j] = d[i + j] * (1 - m) + t * m; }
       }
       g.putImageData(id, 0, 0);
     } catch (e) { /* tainted canvas (file://): keep the painted skin */ }
   }
   const draw = (k, i) => { const im = srcs[i]; if (im) g.drawImage(im, 0, 0, W, H); };
-  const hatK = keys[4], hairK = keys[3];
+  const hatK = keys[4], hairK = keys[3], shoeI = LAYER_ORDER.indexOf("shoes"), shoeK = keys[shoeI];
+  if (shoeK !== "-" && !/sandal/.test(shoeK)) { // polish-1202: bare toes never poke out of a shoe
+    try {
+      const sh = srcs[shoeI], yr = shoeRows(sh, W, H);
+      if (yr) { const mc = makeCanvas(W, H), mg = mc.getContext("2d"); mg.fillRect(0, Math.round(yr[0] + (yr[1] - yr[0]) * 0.38), W, H); mg.globalCompositeOperation = "destination-out"; mg.drawImage(sh, 0, 0, W, H);
+        g.globalCompositeOperation = "destination-out"; g.drawImage(mc, 0, 0); g.globalCompositeOperation = "source-over"; }
+    } catch (e) { /* ignore */ }
+  }
   keys.forEach((k, i) => {
     if (k === "-") return;
     if (LAYER_ORDER[i] === "hair" && hatK !== "-" && !/bandana/.test(hatK)) { // hair under a hat: nothing of it above the hat's crown line
@@ -542,6 +558,14 @@ function chefArt(look) {
     draw(k, i);
   });
   return (chefArtCache[key] = c);
+}
+const shoeRowCache = new WeakMap();
+function shoeRows(im, W, H) {
+  if (shoeRowCache.has(im)) return shoeRowCache.get(im);
+  const c = makeCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data; let y0 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) { let any = false; for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 60) { any = true; break; } if (any) { if (y0 < 0) y0 = y; y1 = y; } }
+  const r = y0 < 0 ? null : [y0, y1]; shoeRowCache.set(im, r); return r;
 }
 // small head crop of the human chef (cookbook "you are here" pin) — head region of the sprite (fractions of W/H)
 let chefHeadKey = "", chefHeadURLc = "";
@@ -3262,6 +3286,9 @@ function exposeHook() {
     },
     toClient,
     // v5c push5 QA: Chef Pang's sprite box (client px, without bob/hop) + the worn hat's rise above it
+    chefPNG(look) { const a = chefArt({ ...save.look, ...look, col: { ...(look && look.col) } }); return a ? a.toDataURL("image/png") : null; },
+    lookItems: () => LOOKS.map((i) => ({ id: i.id, kind: i.kind, layer: i.layer || null, slot: LOOK_SLOT[i.kind], nv: i.layer && IMG["chef/l-" + i.layer] ? variantsFor(i, IMG["chef/l-" + i.layer]).length : 0 })),
+    loadAllLayers() { return loadLazy(LOOKS.filter((i) => i.layer).map((i) => "chef/l-" + i.layer)).then(() => { chefArtCache = {}; return true; }); },
     chefHash() { const a = chefArt(save.look); if (!a) return null; const u = a.toDataURL(); let h = 0; for (let i = 0; i < u.length; i += 7) h = (h * 31 + u.charCodeAt(i)) | 0; return h + ":" + u.length; },
     chefBox() {
       const ch = G.chef; if (!ch) return null;
