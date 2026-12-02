@@ -956,3 +956,87 @@ small { font-weight: 400; }
 /* fix1201 r2: a long step chip beside the customer card: one size smaller before it wraps */
 #toast.board.tight { padding: 7px 16px 8px; }
 #toast.board.tight span { font-size: 16px; }
+
+/* ── v5c creator «แต่งตัวเชฟ» + title entry buttons ── */
+#btn-creator-t { right: 14px; bottom: calc(var(--sb) + 150px); }
+#btn-album-t { left: 14px; bottom: calc(var(--sb) + 150px); }
+#title-ui .shop-btn { font-weight: 400; min-width: 112px; padding: 4px 12px 6px; }
+#creator, #album { left: 0; right: 0; top: 0; bottom: 0; }
+#creator > *, #album > * { position: absolute; }
+#creator button, #album button, .al-list { pointer-events: auto; touch-action: manipulation; }
+#cr-back, #al-back { left: 12px; top: calc(var(--st) + 4px); }
+.cr-title { left: 66px; top: calc(var(--st) + 2px); max-width: 168px; background: rgba(74,40,26,.74); color: #FFF3DC; border-radius: 14px; padding: 3px 12px 5px; line-height: 1.3; box-shadow: 0 2px 6px rgba(60,25,10,.25); }
+.cr-title b { display: block; font-weight: 400; font-size: 19px; letter-spacing: .3px; }
+.cr-title span { display: block; font-size: 11.5px; opacity: .92; }
+.cr-title small { font-size: 11px; opacity: .75; line-height: 1.25; }
+.cr-outfit { right: 10px; top: calc(var(--st) + 66px); width: 62px; display: flex; flex-direction: column; align-items: center; gap: 5px; background: rgba(255,246,228,.9); border: 1.5px solid var(--line-s); border-radius: 16px; padding: 5px 5px 6px; box-shadow: 0 2px 6px rgba(60,25,10,.18); }
+.cr-outfit .of-h { font-size: 11px; line-height: 1.25; text-align: center; color: var(--cocoa); }
+.cr-outfit .of-h small { font-size: 11px; line-height: 1.2; }
+.cr-outfit .of { width: 50px; height: 50px; border-radius: 11px; overflow: hidden; border: 1.5px solid rgba(107,62,42,.25); background: #FFF6E4; display: grid; place-items: center; }
+.cr-outfit .of img { width: 100%; height: 100%; object-fit: cover; }
+.cr-outfit .of em { font-style: normal; font-size: 11px; line-height: 1.2; text-align: center; padding: 2px; }
+.cr-skin { left: 12px; right: 12px; height: 50px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--grain), rgba(255,246,228,.95); border: 2px solid var(--line); border-radius: 26px; box-shadow: 0 3px 0 rgba(107,62,42,.4); }
+.cr-sl { font-size: 15px; line-height: 1.2; flex: none; }
+.cr-sl small { font-size: 11px; }
+.cr-sw { display: flex; gap: 9px; flex: 1; justify-content: space-between; }
+.cr-sw .sw { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(107,62,42,.35); padding: 0; cursor: pointer; transition: transform .12s; }
+.cr-sw .sw.on { box-shadow: 0 0 0 3px #FFF9EC, 0 0 0 5.5px var(--cocoa); transform: scale(1.06); }
+.cr-panel { left: 6px; right: 6px; height: 266px; background: var(--grain), #FBF3E2; border: 2.5px solid var(--line); border-radius: 24px 24px 18px 18px; box-shadow: 0 -2px 10px rgba(60,25,10,.18), 0 3px 0 rgba(107,62,42,.45); padding: 8px 10px 6px; display: flex; flex-direction: column; }
+.cr-tabs { display: flex; justify-content: center; gap: 10px; }
+.crt { width: 58px; padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; font-family: var(--th); color: var(--cocoa); }
+.crt-i { width: 44px; height: 44px; border-radius: 50%; background: #FFF9EC; border: 2px solid rgba(107,62,42,.3); overflow: hidden; display: grid; place-items: center; box-shadow: 0 2px 0 rgba(107,62,42,.25); transition: transform .12s; }
+.crt-i img { width: 120%; height: 120%; object-fit: cover; }
+.crt b { font-weight: 400; font-size: 11px; line-height: 1.5; white-space: nowrap; opacity: .8; }
+.crt.on .crt-i { border: 2.5px solid var(--cocoa); box-shadow: 0 0 0 3px rgba(242,196,90,.55); transform: scale(1.06); }
+.crt.on b { opacity: 1; font-weight: 700; }
+.cr-name { text-align: center; font-size: 13px; line-height: 1.5; min-height: 20px; margin: 1px 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-name small { display: inline; font-size: 11px; }
+.cr-grid { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 66px)); justify-content: center; gap: 7px; }
+.crti { position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; background: #FFF6E4; border: 2px solid rgba(107,62,42,.22); cursor: pointer; box-shadow: 0 2px 0 rgba(107,62,42,.18); font-family: var(--th); color: var(--cocoa); }
+.crti .ti { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; display: block; }
+.crti.on { border: 2.5px solid #5DAE6B; box-shadow: 0 0 0 2.5px rgba(93,174,107,.3), 0 2px 0 rgba(107,62,42,.18); }
+.crti .ck { position: absolute; right: -5px; top: -5px; width: 22px; height: 22px; border-radius: 50%; background: #4FA35F; border: 2px solid #FFF9EC; display: grid; place-items: center; }
+.crti.locked .ti { filter: saturate(.8) brightness(.97); }
+.crti .lk { position: absolute; left: 3px; bottom: 3px; width: 17px; height: 17px; }
+.crti .pr { position: absolute; right: 2px; bottom: 2px; display: inline-flex; align-items: center; gap: 1px; background: rgba(255,249,236,.96); border: 1px solid rgba(107,62,42,.3); border-radius: 9px; padding: 0 4px 0 1px; font-family: var(--en); font-weight: 700; font-size: 11px; line-height: 16px; }
+.crti .pr img { width: 13px; height: 13px; }
+.crti .pr.poor { color: #A0806A; }
+.crti .tl { display: flex; flex-direction: column; justify-content: center; height: 100%; border-radius: 12px; border: 1.5px dashed rgba(107,62,42,.35); margin: 3px; height: calc(100% - 6px); padding: 0 2px; }
+.crti .tl b { font-weight: 400; font-size: 11.5px; line-height: 1.3; }
+.crti .tl small { font-size: 11px; line-height: 1.2; }
+.crti.shake { animation: shake .35s; }
+.cr-btns { display: flex; gap: 10px; margin-top: auto; padding-top: 8px; }
+.cr-btns .btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; font-weight: 400; padding: 3px 10px 4px; line-height: 1.3; border-radius: 18px; }
+.cr-btns .btn small { font-size: 11px; }
+.btn.sky { background: var(--grain), linear-gradient(#A3B9DC, #7F99C4); }
+.btn.sky svg path { fill: none; }
+.btn.sky.on svg path { fill: #fff; }
+.cr-foot { text-align: center; font-size: 11px; line-height: 1.35; opacity: .72; margin-top: 5px; }
+.cr-foot small { font-size: 11px; line-height: 1.3; }
+/* shop header: tag · «แต่งตัวเชฟ» · «สนับสนุนเชฟปัง» — the two buttons stack their English line so all three fit */
+.lo-row .sup-btn { flex-direction: column; align-items: center; gap: 0; padding: 1px 9px 2px; line-height: 1.25; }
+.lo-row .sup-btn small { line-height: 1.2; }
+.lo-row .cr-btn { margin-left: auto; margin-right: 0; background: var(--grain), #E7F3EA; }
+
+/* ── v5c customer book «สมุดลูกค้าเป็ด» ── */
+.al-panel { left: 10px; right: 10px; top: calc(var(--st) + 86px); bottom: var(--sb); padding: 30px 8px 8px; display: flex; flex-direction: column; }
+.al-rib { font-weight: 400; }
+.al-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; padding: 2px 2px 14px; }
+.al-sec { display: flex; align-items: baseline; gap: 8px; margin: 8px 4px 6px; flex-wrap: wrap; }
+.al-sec b { font-weight: 400; font-size: 17px; }
+.al-sec small { font-size: 11px; }
+.al-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.al-card { background: #FFF6E4; border: 1.5px solid var(--line-s); border-radius: 14px; padding: 6px 4px 7px; text-align: center; line-height: 1.35; }
+.al-card .al-art { display: block; height: 96px; border-radius: 10px; overflow: hidden; }
+.al-card .al-art img { width: 100%; height: 100%; object-fit: contain; }
+.al-card.sp .al-art img { object-fit: cover; }
+.al-card.off .al-art img { filter: blur(5px) saturate(.4) brightness(1.06); opacity: .55; transform: scale(1.04); }
+.al-card b { display: block; font-weight: 400; font-size: 13.5px; margin-top: 3px; }
+.al-card > small { font-size: 11px; }
+.al-card .al-n { display: block; margin-top: 3px; font-size: 11.5px; color: #8A5A3E; }
+.al-card .al-n small { font-size: 11px; }
+.al-card.off .al-n { color: #9A7A64; }
+.al-lk { width: 13px; height: 13px; vertical-align: -2px; margin-right: 2px; }
+.al-foot { text-align: center; font-size: 11.5px; line-height: 1.4; opacity: .75; margin: 12px 6px 0; }
+.here .hc.human img { width: 30px; height: 36px; left: 0; }
+body.rm .crt-i, body.rm .cr-sw .sw { transition: none; }

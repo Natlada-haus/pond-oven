@@ -86,7 +86,9 @@
       <svg id="ico-snd" viewBox="0 0 24 24" width="26" height="26"><path fill="#6B3E2A" d="M4 9h4l5-4v14l-5-4H4z"/><path id="snd-waves" fill="none" stroke="#6B3E2A" stroke-width="2" stroke-linecap="round" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path id="snd-x" fill="none" stroke="#C8432F" stroke-width="2.4" stroke-linecap="round" d="M16 9l5 6M21 9l-5 6" style="display:none"/></svg>
     </button>
     <button id="btn-shop-t" class="btn cream shop-btn">เครื่องมือเชฟ<small>Chef's tools</small></button>
-    <div class="t-hint">แตะเชฟเป็ดได้นะ<small>tap the chef!</small></div>
+    <button id="btn-creator-t" class="btn cream shop-btn">แต่งตัวเชฟ<small>Dress the chef</small></button>
+    <button id="btn-album-t" class="btn cream shop-btn">สมุดลูกค้า<small>Customer book</small></button>
+    <div class="t-hint">แตะเชฟได้นะ<small>tap the chef!</small></div>
     <div id="chef-say" class="hide"><b>เชฟปัง</b><span id="chef-th"></span><small id="chef-en"></small></div>
   </div>
 
@@ -169,7 +171,7 @@
   <div id="shop" class="hide">
     <div class="shop-panel panel">
       <div class="set-ribbon shop-rib"><span class="rib-t">ร้านเครื่องมือเชฟ</span><small>Chef's tools · <span class="nw">ใช้เหรียญจากการเล่นเท่านั้น</span></small></div>
-      <div class="lo-row"><div class="lo-tag">ใส่อยู่ · Equipped</div><button id="btn-support" class="sup-btn">สนับสนุนเชฟปัง<small>Support</small></button></div>
+      <div class="lo-row"><div class="lo-tag">ใส่อยู่ · Equipped</div><button id="btn-creator-s" class="sup-btn cr-btn">แต่งตัวเชฟ<small>Dress the chef</small></button><button id="btn-support" class="sup-btn">สนับสนุนเชฟปัง<small>Support</small></button></div>
       <div class="loadout" id="loadout"></div>
       <div class="shop-tabs" id="shop-tabs">
         <button class="tab on" data-k="hat">หมวก<small>Hats</small></button>
@@ -181,6 +183,33 @@
       <div id="shop-more" class="shop-more hide">เลื่อนดูเพิ่ม<small>Scroll for more</small></div>
     </div>
     <button id="btn-shop-back" class="btn plank shop-back">กลับ<small>Back</small></button>
+  </div>
+
+  <!-- v5c: Chef creator «แต่งตัวเชฟ» (looks only · play coins · no perks); built in js (renderCreator) -->
+  <div id="creator" class="hide">
+    <button class="cb-rb" id="cr-back" aria-label="back"><img src="assets/img/ui/ui-back.webp" alt=""></button>
+    <div class="cr-title"><b>แต่งตัวเชฟ</b><span>เลือกสีผิว หมวก และชุด</span><small>Dress the chef</small></div>
+    <div class="cr-outfit" id="cr-outfit"></div>
+    <div class="cr-skin" id="cr-skin"><span class="cr-sl">สีผิว<small>Skin</small></span><div class="cr-sw" id="cr-skin-sw"></div></div>
+    <div class="cr-panel" id="cr-panel">
+      <div class="cr-tabs" id="cr-tabs"></div>
+      <div class="cr-name" id="cr-name"></div>
+      <div class="cr-grid" id="cr-grid"></div>
+      <div class="cr-btns">
+        <button id="btn-cr-fav" class="btn sky"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 20.2s-7.6-4.6-7.6-10.1A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.6 2.5c0 5.5-7.6 10.1-7.6 10.1Z" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><span>รายการโปรด<small>Favourite</small></span></button>
+        <button id="btn-cr-save" class="btn mint"><span>บันทึก<small>Save</small></span></button>
+      </div>
+      <div class="cr-foot">เหรียญใช้ซื้อชุดเชฟเท่านั้น ไม่มีพลังพิเศษ<small>Coins buy chef looks only · no power</small></div>
+    </div>
+  </div>
+
+  <!-- v5c: Duck customer book «สมุดลูกค้าเป็ด» (regulars by play, specials by clearing levels · never sold, never random) -->
+  <div id="album" class="hide">
+    <button class="cb-rb" id="al-back" aria-label="back"><img src="assets/img/ui/ui-back.webp" alt=""></button>
+    <div class="al-panel panel">
+      <div class="set-ribbon al-rib">สมุดลูกค้าเป็ด<small>Customers you’ve met</small></div>
+      <div class="al-list scroll" id="al-list"></div>
+    </div>
   </div>
 
   <div id="toast" class="hide"><span id="toast-th"></span><small id="toast-en"></small></div>

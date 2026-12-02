@@ -1,5 +1,5 @@
 import { GAME_TITLE, TAGLINE_TH, TAGLINE_EN, VERSION, STORAGE_KEY, PAL, CHEF, STEPS, INSTR, WEIGHTS, BAKE, BG } from "./config.js";
-import { TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine } from "./content.js";
+import { TOPPINGS, TOP_ORDER, TOP_PITCH, RECIPES, CUSTOMERS, REQ_PENALTY, reqText, dayDef, dayOrders, DAY_COUNT, SHOP, SHOP_RENAME, DECOR_POS, difficulty, CORNERS, buildOrder, helloLine, LOOKS, LOOK_TABS, LOOK_DEFAULT, SKINS, CHEF_ON_PLATE, SPECIALS } from "./content.js";
 import { BOOK, PAGES, ZONES, ZONE_RECT, SHELF } from "./levels/book01.js";
 import { PERKS, getPerkFrom, tierOf, perkLine, STAT_ICON } from "./perks.js";
 import { questState, questEvent, questText, progressOf, allDone, REWARD, dateStr } from "./quests.js";
@@ -8,7 +8,7 @@ import { prepareTiers, composite } from "./cookbook.js";
 import { getStorePrice, restorePurchases, parentalGate, TIPS } from "./store.js";
 import { clamp, lerp, TAU, easeOutBack, easeInOutCubic, rng, spring, makeCanvas, rgba } from "./util.js";
 import { renderPizza, drawFire, drawGlow, drawPeel, drawPlate, drawHeart, drawSparkle, drawRays, drawDuckSprite, hatRise, drawToppingSprite, coverRect, ell, circ, rr } from "./art.js";
-import { IMG, BOWL, preload, imgURL } from "./assets.js";
+import { IMG, BOWL, preload, imgURL, loadLazy } from "./assets.js";
 import { Audio } from "./audio.js";
 import { track, events as playLog, exportJSON as playLogJSON, clearEvents as clearPlayLog } from "./analytics.js";
 
@@ -29,7 +29,9 @@ const DEFAULT_SAVE = { coins: 0, xp: 0, done: {}, served: 0, met: {}, vol: 0.45,
   // unlockSeen = the L20 unlock card was shown once; reduceMotion; ver
   decorEq: "decor-none", quests: null, bonusStars: 0, paid: {}, unlockSeen: false, reduceMotion: false, ver: "5c",
   // loop r3: crispTip = the one-time extra-crispy tip card was shown
-  crispTip: false };
+  crispTip: false,
+  // v5c creator: the chef's look (cosmetic only — never read by perks or scoring). skin 0..5, slot ids from LOOKS
+  look: structuredClone(LOOK_DEFAULT) };
 let save = structuredClone(DEFAULT_SAVE);
 // v5/v5b → v5c silent migration: one mode (drop mode), 12 days → 20 levels (progress kept proportionally),
 // renamed shop items become tier-1 perk items, the old single daily goal is dropped (decrees replace it).
@@ -51,6 +53,12 @@ function migrate(o) {
     if (own["decor-lantern"]) out.decorEq = "decor-lantern";
     out.ver = "5c";
   }
+  // v5c creator: additive — fill missing look fields; an unknown or unowned item falls back to that slot's free default
+  const lk = { ...LOOK_DEFAULT, ...(o.look && typeof o.look === "object" ? o.look : {}) };
+  lk.skin = Number.isInteger(lk.skin) && lk.skin >= 0 && lk.skin < SKINS.length ? lk.skin : LOOK_DEFAULT.skin;
+  LOOK_TABS.forEach((t) => { const it = LOOKS.find((i) => i.id === lk[t.k] && i.kind === t.kind); if (!it || !(it.price === 0 || out.owned[it.id])) lk[t.k] = LOOK_DEFAULT[t.k]; });
+  lk.fav = !!lk.fav;
+  out.look = lk;
   return out;
 }
 try {
@@ -61,6 +69,8 @@ function persist() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save
 const unlockedDay = () => { let n = 1; while (save.days[n] >= 1) n++; return n; }; // next day opens with ≥1 star
 const shopItem = (id) => SHOP.find((i) => i.id === id);
 const owns = (id) => !!save.owned[id] || shopItem(id)?.price === 0;
+const lookItem = (id) => LOOKS.find((i) => i.id === id);
+const ownsLook = (id) => { const it = lookItem(id); return !!it && (it.price === 0 || !!save.owned[id]); }; // free items always owned
 const getPerk = (stat) => getPerkFrom(save, stat);
 const LV = (n) => BOOK.levels[Math.min(n, DAY_COUNT) - 1];
 const levelStars = () => Object.entries(save.days).reduce((a, [k, v]) => a + (+k <= DAY_COUNT ? v || 0 : 0), 0);
@@ -165,6 +175,7 @@ function resize() {
   allocPizzaCanvas();
   if (G.cust && (G.scene === "order" || G.scene === "serve")) layoutCustomer();
   if (G.scene === "result") layoutResult();
+  if (G.scene === "creator") { G.crL = crLayout(); const C = G.crL.chef; if (G.chef) { G.chef.x = C.x; G.chef.y = C.feet; G.chef.scale = C.h / DUCK_H; } renderCreator(); }
   $("#rotate").classList.toggle("hide", !(vw > vh && vh < 520 && matchMedia("(pointer: coarse)").matches));
 }
 // bowls for the current order (5 or 6 across the bottom)
@@ -189,6 +200,10 @@ function bg(name) {
   else if (name === "counter") { // counter + items layer, drawn over the customer
     const r = L.bgShop, im = IMG["bg-shop-front"];
     g.drawImage(im, r.x, r.toY(BG.shop.frontTop), im.width * r.k, im.height * r.k);
+  } else if (name === "creator") { // v5c creator stage: the staged shop plate, chef lifted out (cream until it has loaded)
+    const e = extents(), r = (G.crL || crLayout()).stage, im = IMG["creator/chef-stage"];
+    g.fillStyle = "#E9B9A0"; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
+    if (im) g.drawImage(im, r.x, r.y, 1024 * r.k, 1536 * r.k);
   } else if (name === "oven") { const r = L.bgOven; g.drawImage(IMG["bg-oven"], r.x, r.y, r.w, r.h); }
   else if (name === "book") { // cookbook: warm dark desk behind the book
     const e = extents(), gr = g.createRadialGradient(195, (e.y0 + e.y1) * 0.35, 20, 195, (e.y0 + e.y1) * 0.4, (e.y1 - e.y0) * 0.8);
@@ -365,10 +380,11 @@ function updateDuck(d, dt) {
 function duckImg(d) {
   const k = d.look.sprite;
   if (k === "chef") return IMG.chef;
+  if (k === "human") return chefArt(save.look) || IMG.chef;
   return IMG[`${k}-${d.mood}`] || IMG[`${k}-neutral`] || IMG[`${k}-happy`];
 }
 const duckH = (d) => DUCK_H * d.scale;
-function drawDuckS(c, d) {
+function drawDuckS(c, d, shadow = true) {
   // waddle bob while walking, slow idle breathing otherwise; hop arc on happy
   // v5c push2: idle breathing is squash-only (feet stay planted); only walking/hops lift the body
   // r2b: on the title Chef Pang also bobs very gently (≈1.6 px, 2.6 s loop) — off with reduced motion
@@ -377,13 +393,54 @@ function drawDuckS(c, d) {
   // fake blink = tiny vertical squash; quack = flap spring drives a quick stretch + wiggle
   const sq = d.sq + (d.walking || rm ? 0 : Math.sin(d.t * TAU / 2.6) * 0.018) + d.blink * 0.018 - d.flap * 0.006 + (d.mood === "meh" ? 0.02 : 0);
   drawDuckSprite(c, duckImg(d), {
-    x: d.x, y: d.y, h: duckH(d), lift: bob + hopY, sq, hat: d.look.sprite === "chef" ? hatImg() : null,
+    x: d.x, y: d.y, h: duckH(d), lift: bob + hopY, sq, shadow, hat: d.look.sprite === "chef" ? hatImg() : null,
     tilt: d.tilt + Math.sin(d.t * 18) * d.mouth * 0.035 + (d.mood === "meh" ? -0.03 : 0),
   });
 }
 function quackDuck(d, happy = true) {
   d.mouth = 1; d.sqv += happy ? -3.5 : -1.5; d.flapV += happy ? 9 : 3;
+  if (d.look.sprite === "human") { d.mouth = 0; d.flapV *= 0.4; audio.plink(happy ? 1.15 : 0.9); return; } // the human chef doesn't quack
   audio.quack(d.look.pitch || 1, happy);
+}
+// ── v5c creator: the human chef (style-B cutout) with the player's skin tone + creator hat ──
+// skin: the painted skin (mask chef-skin.webp, cut from the art) is multiplied toward the chosen tone; clothes/hair keep
+// their colours. hat: the white toque is the painted one; any other creator hat swaps to the hat-free cutout + the hat
+// art keyed from its own tile. If any piece is missing the plain cutout is used (never a broken composite).
+const HUMAN = { sprite: "human", pitch: 1 };
+const SKIN_BASE = [237, 174, 117]; // mean painted skin colour of the cutout (measured on the mask)
+const chefArtCache = {};
+function chefArt(look) {
+  const cut = IMG["creator/chef-cutout"]; if (!cut) return null;
+  const hat = lookItem(look.hat), on = hat && hat.on, hatIm = on && IMG["creator/" + on.img], noHat = IMG["creator/chef-nohat"];
+  const useHat = !!(hatIm && noHat), skin = SKINS[look.skin] ? look.skin : 2, key = skin + "|" + (useHat ? hat.id : "white");
+  if (chefArtCache[key]) return chefArtCache[key];
+  const base = useHat ? noHat : cut, W = cut.width, H = cut.height;
+  const c = makeCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(base, 0, 0, W, H);
+  const to = SKINS[skin].to, mask = IMG["creator/chef-skin"];
+  if (to && mask) {
+    try {
+      const mc = makeCanvas(W, H), mg = mc.getContext("2d", { willReadFrequently: true }); mg.drawImage(mask, 0, 0, W, H);
+      const md = mg.getImageData(0, 0, W, H).data, id = g.getImageData(0, 0, W, H), d = id.data;
+      const rk = to.map((v, i) => v / SKIN_BASE[i]);
+      for (let i = 0; i < d.length; i += 4) {
+        const m = md[i + 3] / 255; if (m <= 0) continue;
+        for (let j = 0; j < 3; j++) d[i + j] = d[i + j] * (1 - m) + Math.min(255, d[i + j] * rk[j]) * m;
+      }
+      g.putImageData(id, 0, 0);
+    } catch (e) { /* tainted canvas (file://): keep the painted skin */ }
+  }
+  if (useHat) { const hh = on.w * hatIm.height / hatIm.width; g.drawImage(hatIm, on.cx - on.w / 2, on.by - hh, on.w, hh); }
+  return (chefArtCache[key] = c);
+}
+// small head crop of the human chef (cookbook "you are here" pin): cutout px x 160–440, y 70–406 (30:36)
+let chefHeadKey = "", chefHeadURLc = "";
+function chefHeadURL() {
+  const art = chefArt(save.look); if (!art) return imgURL("chef");
+  const key = save.look.skin + "|" + save.look.hat; if (key === chefHeadKey) return chefHeadURLc;
+  const c = makeCanvas(90, 108), g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+  g.drawImage(art, 160, 70, 280, 336, 0, 0, 90, 108);
+  chefHeadKey = key; return (chefHeadURLc = c.toDataURL());
 }
 
 // ── DOM helpers ────────────────────────────────────────────
@@ -644,8 +701,9 @@ const UI_SETS = {
   dough: [...COOK, "#bottom"], sauce: [...COOK, "#bottom"], cheese: [...COOK, "#bottom"],
   toppings: [...COOK, "#bottom", "#tray-labels"], oven: COOK, slice: [...COOK, "#bottom"],
   serve: ["#hud"], result: ["#hud"],
+  creator: ["#hud", "#creator"], album: ["#hud", "#album"],
 };
-const ALL_UI = ["#title-ui", "#hud", "#order", "#instr", "#bottom", "#tray-labels", "#btn-pull", "#bubble", "#btn-take", "#result", "#cookbook", "#intro", "#dayend", "#shop", "#say", "#btn-peek", "#mem-peek"];
+const ALL_UI = ["#title-ui", "#hud", "#order", "#instr", "#bottom", "#tray-labels", "#btn-pull", "#bubble", "#btn-take", "#result", "#cookbook", "#intro", "#dayend", "#shop", "#say", "#btn-peek", "#mem-peek", "#creator", "#album"];
 const STEP_SCENES = ["dough", "sauce", "cheese", "toppings", "oven", "slice"];
 
 function enterScene(name) {
@@ -833,7 +891,9 @@ SCENES.title = {
   enter() {
     // v5c push2: feet planted on the painted stone floor in front of the counter (bg-image coords), never on the counter face
     { const r = G.L.bgShop, base = r.toY(BG.shop.counterY + 218), floor = r.toY(BG.shop.counterY + 307);
-      G.chef = makeDuck(CHEF, 195, Math.round(Math.min(Math.max(base + 12, floor), G.H - (innerHeight <= 720 ? 10 : G.sb) - 86)), clamp((G.H - 170 - 300) / 190, 0.9, 1.45)); }
+      // v5c creator: the human chef (same height as the old duck so the hello bubble keeps its room; body centred, peel left)
+      G.chef = makeDuck(IMG["creator/chef-cutout"] ? HUMAN : CHEF, 195, Math.round(Math.min(Math.max(base + 12, floor), G.H - (innerHeight <= 720 ? 10 : G.sb) - 86)), clamp((G.H - 170 - 300) / 190, 0.9, 1.45));
+      if (G.chef.look === HUMAN) G.chef.scale *= 0.9; }
     G.chef.idleBob = true; G.steamT = 0.4;
     $("#t-title").textContent = GAME_TITLE;
     $("#t-th").textContent = TAGLINE_TH;
@@ -1940,7 +2000,7 @@ function renderCookbook(anim) {
   }
   // fix1201: "you are here" marker (Chef Pang's head + paper label + bobbing ink pointer), placed beside the node after layout
   const curN = levelState(cur) === "cur" ? cur : 0, curPage = curN ? LV(curN).page : 0;
-  if (curN && curPage === page) h += `<div class="here" id="cb-here" aria-hidden="true"><svg class="hp" viewBox="0 0 22 16" width="18" height="13"><path d="M20 8.4 C14 7.6 9 8.2 3.2 8.1 M8.4 2.6 C6.6 4.6 4.6 6.6 2.6 8.1 C4.7 9.6 6.8 11.4 8.6 13.4" fill="none" stroke="#5b2a17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="hc"><img src="${imgURL("chef")}" alt=""></span><span class="hl lab"><b class="ink">เล่นอยู่ตรงนี้</b></span></div>`;
+  if (curN && curPage === page) h += `<div class="here" id="cb-here" aria-hidden="true"><svg class="hp" viewBox="0 0 22 16" width="18" height="13"><path d="M20 8.4 C14 7.6 9 8.2 3.2 8.1 M8.4 2.6 C6.6 4.6 4.6 6.6 2.6 8.1 C4.7 9.6 6.8 11.4 8.6 13.4" fill="none" stroke="#5b2a17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="hc${IMG["creator/chef-cutout"] ? " human" : ""}"><img src="${IMG["creator/chef-cutout"] ? chefHeadURL() : imgURL("chef")}" alt=""></span><span class="hl lab"><b class="ink">เล่นอยู่ตรงนี้</b></span></div>`;
   // page-corner tabs (fix1201: a dot + hint on the tab that leads to the page with the current level)
   const tabY = Lt.bannerTop - 26, toCur = curPage && curPage !== page ? (curPage > page ? "r" : "l") : "";
   h += `<button class="cb-tab l${page === 1 ? " off" : ""}${toCur === "l" ? " has-cur" : ""}" id="cb-prev" style="top:${tabY}px" aria-label="previous page"><img src="${UI("ui-tabL")}" alt="">${toCur === "l" ? `<i class="tab-dot"></i>` : ""}</button>
@@ -1961,7 +2021,7 @@ function renderCookbook(anim) {
   h += `<div class="bn-seal${unlockedRec ? " got" : ""}" style="top:${B + 46}px"><b class="ink">${unlockedRec ? "ได้สูตร" : `ด่าน ${page * 5}`}</b><span>${unlockedRec ? "แล้ว!" : "ปลดล็อก"}</span></div>`;
   // tile bar (icon set C)
   const tile = (id, img, th, en, hot) => `<button class="tile${hot ? " hot" : ""}" id="${id}"><img src="${UI(img)}" alt=""><b>${th}</b><small>${en}</small>${id === "t-daily" ? questBadge() : ""}</button>`;
-  h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "วันนี้ · Daily", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดเป็ด", "Duck friends")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
+  h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "วันนี้ · Daily", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดลูกค้า", "Customers")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
   h += `<div class="cb-foot" style="top:${Lt.tilesTop + 92}px">${curN ? `ด่านที่เล่นอยู่: ด่าน ${curN} · ${LV(curN).th}` : "ผ่านครบทุกด่านแล้ว"} · หน้า ${page}/4</div>`;
   el.innerHTML = h;
   // page art
@@ -1978,7 +2038,7 @@ function renderCookbook(anim) {
     openIntro(n); }));
   const W = (id, fn) => wireBtn(id, fn);
   W("#cb-back", () => goto("title")); W("#cb-cog", () => openSettings()); W("#cb-tasks", () => openQuests()); W("#t-daily", () => openQuests());
-  W("#t-tools", () => { G.shopBack = "cookbook"; goto("shop"); }); W("#t-set", () => openSettings()); W("#t-ducks", () => openDucks());
+  W("#t-tools", () => { G.shopBack = "cookbook"; goto("shop"); }); W("#t-set", () => openSettings()); W("#t-ducks", () => { G.albumBack = "cookbook"; goto("album"); });
   W("#cb-head", () => openShelf());
   W("#cb-prev", () => { if (G.cbPage > 1) { G.cbPage--; audio.whoosh(); renderCookbook(); } });
   W("#cb-next", () => { if (G.cbPage < 4) { G.cbPage++; audio.whoosh(); renderCookbook(); } });
@@ -2267,6 +2327,118 @@ SCENES.shop = {
   },
   down(p) { const ch = G.chef; if (Math.abs(p.x - ch.x) < 60 && p.y < ch.y && p.y > ch.y - duckH(ch)) { quackDuck(ch, true); ch.hop = 0.45; burst("heart", ch.x, ch.y - duckH(ch) * 0.8, 3, 90, { max: 1.1, g: -40 }); } },
 };
+// ── v5c: Chef creator «แต่งตัวเชฟ» (scene "creator") — cosmetic looks only, play coins only, no perks ──
+// Stage = the staged shop plate with the painted chef lifted out (creator/chef-stage.webp); the chef is drawn on top
+// with the current look. Bottom sheet: skin row, category tabs (the open tab shows ONLY its category), item tiles.
+let lookTab = "hat";
+const LOOK_SLOT = Object.fromEntries(LOOK_TABS.map((t) => [t.kind, t.k]));
+const COIN_IMG = () => UI("ui-coin");
+function crLayout() {
+  const H = G.H, sb = G.sb, st = G.st, panelH = 252, panelTop = Math.round(H - sb - panelH + 14), skinTop = panelTop - 56;
+  const e = extents(), k = Math.max(390 / 1024, (panelTop + 24 - e.y0) / 1536);
+  const x = clamp(195 - 500 * k, e.x1 - 1024 * k, e.x0), y = e.y0;
+  // the chef: as painted on the rug when there is room; on short screens smaller, feet just above the skin row
+  const P = CHEF_ON_PLATE, full = 1000 * P.k * k, feet0 = y + (P.y + 1000 * P.k) * k, top0 = st + 104;
+  const feet = Math.min(feet0, skinTop - 4), h = Math.min(full, feet - top0);
+  return { panelTop, skinTop, panelH, stage: { x, y, k }, chef: { x: x + (P.x + 463 * P.k / 2) * k, feet, h, painted: h >= full - 0.5 && feet === feet0 } };
+}
+function lookTiles() { return LOOKS.filter((it) => it.kind === LOOK_TABS.find((t) => t.k === lookTab).kind && (!it.tile || IMG["creator/" + it.tile])); }
+function renderCreator() {
+  const el = $("#creator"), Lc = G.crL || (G.crL = crLayout());
+  $("#cr-skin").style.top = Lc.skinTop + "px";
+  $("#cr-panel").style.top = Lc.panelTop + "px";
+  $("#cr-skin-sw").innerHTML = SKINS.map((k, i) => `<button class="sw${save.look.skin === i ? " on" : ""}" data-i="${i}" style="background:${k.sw}" aria-label="skin ${i + 1}"></button>`).join("");
+  $("#cr-tabs").innerHTML = LOOK_TABS.map((t) => `<button class="crt${t.k === lookTab ? " on" : ""}" data-k="${t.k}" aria-label="${t.en}"><span class="crt-i">${IMG["creator/" + t.ico] ? `<img src="${imgURL("creator/" + t.ico)}" alt="">` : ""}</span><b>${t.th}</b></button>`).join("");
+  const items = lookTiles(), cur = save.look[lookTab];
+  $("#cr-grid").style.setProperty("--n", Math.max(5, items.length));
+  $("#cr-grid").innerHTML = items.map((it) => {
+    const own = ownsLook(it.id), on = cur === it.id;
+    const art = it.tile ? `<img class="ti" src="${imgURL("creator/" + it.tile)}" alt="">` : `<span class="tl"><b>${it.th}</b><small>${it.en}</small></span>`;
+    const badge = on ? `<i class="ck" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>`
+      : !own ? `<img class="lk" src="${UI("ui-lock")}" alt=""><span class="pr${save.coins < it.price ? " poor" : ""}"><img src="${COIN_IMG()}" alt="">${it.price}</span>` : "";
+    return `<button class="crti${on ? " on" : ""}${own ? "" : " locked"}" data-id="${it.id}" aria-label="${it.en}${own ? "" : " · " + it.price}">${art}${badge}</button>`;
+  }).join("");
+  const sel = lookItem(cur);
+  $("#cr-name").innerHTML = sel ? `<b>${sel.th}</b> <small>${sel.en}</small>` : "";
+  $("#btn-cr-fav").classList.toggle("on", !!save.look.fav);
+  $("#cr-outfit").innerHTML = `<span class="of-h">ชุดที่ใส่<small>Outfit</small></span>` + ["top", "bottom", "shoes", "acc"].map((k) => {
+    const it = lookItem(save.look[k]); if (!it) return "";
+    return `<span class="of" title="${it.en}">${it.tile && IMG["creator/" + it.tile] ? `<img src="${imgURL("creator/" + it.tile)}" alt="${it.en}">` : `<em>${it.th}</em>`}</span>`;
+  }).join("");
+  el.querySelectorAll(".sw").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); buzz(6); setLook({ skin: +b.dataset.i }); }));
+  el.querySelectorAll(".crt").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); audio.tap(); lookTab = b.dataset.k; renderCreator(); }));
+  el.querySelectorAll(".crti").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); tapRipple(e); lookTap(b.dataset.id, b); }));
+}
+function setLook(o, quiet) {
+  const prevHat = save.look.hat;
+  Object.assign(save.look, o); persist();
+  if (G.scene === "creator") {
+    renderCreator();
+    const ch = G.chef; if (ch && !quiet) { ch.hop = reduced() ? 0 : 0.4; ch.sqv -= 2; if (o.hat && o.hat !== prevHat && !reduced()) burst("sparkle", ch.x, ch.y - duckH(ch) * 0.9, 6, 90, { max: 0.9 }); }
+  }
+}
+function lookTap(id, btn) {
+  const it = lookItem(id); if (!it) return;
+  const slot = LOOK_SLOT[it.kind];
+  if (ownsLook(id)) { audio.tap(); buzz(6); if (save.look[slot] !== id) setLook({ [slot]: id }); return; }
+  track("purchase_tap", { id, price: it.price, kind: "look" });
+  if (save.coins < it.price) { toast("เหรียญยังไม่พอ", "Not enough coins", "warn"); audio.error(); if (btn) animIn(btn, "shake"); return; }
+  save.coins -= it.price; save.owned[id] = true;
+  track("coins_spent", { item: id, n: it.price, act: "look" });
+  setCoins(true); audio.fanfare(true); buzz(12);
+  setLook({ [slot]: id });
+  toast("ได้ของใหม่แล้ว!", "Bought!");
+}
+SCENES.creator = {
+  enter() {
+    G.cust = null; G.mini = null; G.crL = crLayout(); lookTab = "hat";
+    const C = G.crL.chef;
+    G.chef = makeDuck(HUMAN, C.x, C.feet, C.h / DUCK_H);
+    track("unlock_view", { what: "creator" });
+    renderCreator();
+    // stage + tiles load on demand; the stage canvas is rebuilt once they arrive (tiles that fail are simply left out)
+    loadLazy(["creator/chef-stage", ...LOOK_TABS.map((t) => "creator/" + t.ico), ...LOOKS.filter((i) => i.tile).map((i) => "creator/" + i.tile)])
+      .then(() => { delete G.bgs.creator; if (G.scene === "creator") renderCreator(); });
+  },
+  update(dt) { updateDuck(G.chef, dt); },
+  draw(c) { const C = G.crL.chef; drawDuckS(c, G.chef, !C.painted); },
+  down(p) {
+    const ch = G.chef; if (!ch) return;
+    if (Math.abs(p.x - ch.x) < 60 && p.y < ch.y && p.y > ch.y - duckH(ch)) { ch.hop = reduced() ? 0 : 0.45; audio.plink(1.1); burst("heart", ch.x, ch.y - duckH(ch) * 0.8, 3, 90, { max: 1.1, g: -40 }); }
+  },
+};
+function creatorBack() { goto(G.creatorBack || "title"); }
+
+// ── v5c: Duck customer book «สมุดลูกค้าเป็ด» (scene "album") — regulars by play count, specials by clearing levels.
+// Nothing here is sold, nothing is random.
+function renderAlbum() {
+  const reg = Object.entries(CUSTOMERS).map(([id, c]) => {
+    const n = save.met[id] || 0, src = imgURL(c.sprite + "-happy");
+    return `<div class="al-card${n ? "" : " off"}" data-id="${id}"><span class="al-art"><img src="${src}" alt=""></span>
+      <b>${n ? c.th : "ยังไม่เคยเจอ"}</b><small>${n ? c.en : "Not met yet"}</small>
+      <span class="al-n">${n ? `เจอแล้ว ${n} ครั้ง<small>Seen ${n} time${n > 1 ? "s" : ""}</small>` : `เล่นต่อเพื่อพบ<small>Keep playing</small>`}</span></div>`;
+  }).join("");
+  const sp = SPECIALS.filter((d) => IMG["album/" + d.id]).map((d) => {
+    const open = save.days[d.level] >= 1, hide = !open && d.mystery;
+    return `<div class="al-card sp${open ? "" : " off"}" data-id="${d.id}"><span class="al-art"><img src="${imgURL("album/" + d.id)}" alt=""></span>
+      <b>${hide ? "ยังไม่รู้" : d.th}</b><small>${hide ? "???" : d.en}</small>
+      <span class="al-n">${open ? `ปลดล็อกแล้ว<small>Unlocked</small>` : `<img class="al-lk" src="${UI("ui-lock")}" alt="">ปลดล็อกด่าน ${d.level}<small>Clear level ${d.level}</small>`}</span></div>`;
+  }).join("");
+  $("#al-list").innerHTML = `<div class="al-sec"><b>ประจำร้าน</b><small>Regulars · ${Object.keys(CUSTOMERS).filter((id) => save.met[id]).length}/${Object.keys(CUSTOMERS).length}</small></div><div class="al-grid">${reg}</div>
+    <div class="al-sec"><b>ลูกค้าพิเศษ</b><small>Specials · ผ่านด่านเพื่อพบ · clear levels to meet them</small></div><div class="al-grid">${sp}</div>
+    <div class="al-foot">ลูกค้าพิเศษมาเองเมื่อผ่านด่าน · ไม่มีขาย ไม่มีสุ่ม<small>Specials come by clearing levels · never sold, never random</small></div>`;
+}
+SCENES.album = {
+  enter() {
+    G.cust = null; G.mini = null; G.chef = null;
+    $("#al-list").innerHTML = ""; renderAlbum();
+    loadLazy(SPECIALS.map((d) => "album/" + d.id)).then(() => { if (G.scene === "album") renderAlbum(); });
+    $("#al-list").scrollTop = 0;
+  },
+  update() {},
+  draw(c) { veil(c, 0.5); },
+};
+
 // ── tip jar "เลี้ยงพิซซ่าเชฟเป็ด" (UI only: gives nothing, charges nothing; Settings + shop page only) ──
 function tipJarHTML() {
   return `<div class="tipjar"><div class="tj-h"><b>เลี้ยงพิซซ่าเชฟเป็ด</b><small>สนับสนุนทีมทำเกม · ไม่ได้ของหรือเหรียญเพิ่ม</small></div><div class="tj-row">${TIPS.map((t, i) => `<button class="tj" data-tip="${t.id}"><span class="tj-pz pz${i}"></span><b>${t.th}</b><em>${getStorePrice(t.id)}</em></button>`).join("")}</div></div>`;
@@ -2487,7 +2659,7 @@ function chefSay(i) {
   const el = $("#chef-say");
   show("#chef-say");
   const lgo = $(".logo"), lgB = lgo && lgo.offsetHeight ? lgo.offsetTop + lgo.offsetHeight + 4 : G.st + 196; // push4: never over the chalk board
-  el.style.top = Math.round(Math.max(lgB, ch.y - duckH(ch) * 0.98 - hatRise(hatImg(), duckH(ch)) - el.offsetHeight - 4)) + "px"; // above the hat, beside it
+  el.style.top = Math.round(Math.max(lgB, ch.y - duckH(ch) * 0.98 - (ch.look === HUMAN ? 0 : hatRise(hatImg(), duckH(ch))) - el.offsetHeight - 4)) + "px"; // above the hat, beside it
   animIn(el);
   quackDuck(ch, true); ch.hop = 0.35;
 }
@@ -2570,7 +2742,7 @@ function render() {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
   if (sc === "cookbook" && !G.trans && !parts.length && !fxCount() && G.cbDrawn) return; // static page behind the DOM book
   G.cbDrawn = sc === "cookbook";
-  const bgName = { title: "shop", order: "shop", serve: "shop", result: "shop", cookbook: "book", dayend: "shop", shop: "dio", oven: "oven" }[sc] || "table";
+  const bgName = { title: "shop", order: "shop", serve: "shop", result: "shop", cookbook: "book", dayend: "shop", shop: "dio", oven: "oven", creator: "creator", album: "shop" }[sc] || "table";
   if (sc !== "result") ctx.drawImage(bg(bgName), shx * G.dpr * G.s, shy * G.dpr * G.s, cv.width, cv.height);
   const k = G.s * G.dpr;
   ctx.setTransform(k, 0, 0, k, (G.ox + shx * G.s) * G.dpr, (G.oy + shy * G.s) * G.dpr);
@@ -2723,6 +2895,14 @@ function wireUI() {
   wireBtn("#btn-gear", () => openSettings());
   wireBtn("#coins", () => { if ($("#coins").classList.contains("tappable")) { G.shopBack = G.scene; goto("shop"); } });
   wireBtn("#btn-shop-t", () => { G.shopBack = "title"; goto("shop"); });
+  // v5c creator + customer book
+  wireBtn("#btn-creator-t", () => { G.creatorBack = "title"; goto("creator"); });
+  wireBtn("#btn-album-t", () => { G.albumBack = "title"; goto("album"); });
+  wireBtn("#btn-creator-s", () => { G.creatorBack = "shop"; goto("creator"); });
+  wireBtn("#cr-back", () => creatorBack());
+  wireBtn("#al-back", () => goto(G.albumBack || "title"));
+  wireBtn("#btn-cr-fav", () => { setLook({ fav: !save.look.fav }, true); save.look.fav ? toast("เก็บเป็นชุดโปรดแล้ว", "Saved as a favourite") : toast("เอาออกจากชุดโปรดแล้ว", "Removed from favourites"); });
+  wireBtn("#btn-cr-save", () => { persist(); audio.fanfare(true); toast("บันทึกแล้ว", "Saved"); setTimeout(() => { if (G.scene === "creator") creatorBack(); }, 650); });
   wireBtn("#btn-support", () => openSupport());
   $("#sup-x").addEventListener("click", () => { audio.tap(); show("#support", false); });
   $("#support").addEventListener("click", (e) => { if (e.target.id === "support") show("#support", false); });
@@ -2914,8 +3094,8 @@ function exposeHook() {
     // v5c push5 QA: Chef Pang's sprite box (client px, without bob/hop) + the worn hat's rise above it
     chefBox() {
       const ch = G.chef; if (!ch) return null;
-      const h = duckH(ch), w = (IMG.chef.width / IMG.chef.height) * h, a = toClient(ch.x - w / 2, ch.y - h), b = toClient(ch.x + w / 2, ch.y);
-      return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y, rise: hatRise(hatImg(), h) * G.s, barBottom: toClient(0, G.st + 66).y, hat: save.hat };
+      const im = duckImg(ch), h = duckH(ch), w = (im.width / im.height) * h, a = toClient(ch.x - w / 2, ch.y - h), b = toClient(ch.x + w / 2, ch.y);
+      return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y, rise: ch.look === HUMAN ? 0 : hatRise(hatImg(), h) * G.s, human: ch.look === HUMAN, barBottom: toClient(0, G.st + 66).y, hat: save.hat };
     },
     geom() {
       const L = G.L;
@@ -2934,6 +3114,16 @@ function exposeHook() {
     autoStep() { const S = SCENES[G.scene]; if (S && S.finish) S.finish(); },
     resetSave() { save = structuredClone(DEFAULT_SAVE); persist(); setCoins(); },
     seedCoins(n) { save.coins = n; persist(); setCoins(); },
+    // v5c creator / album QA hooks
+    giveCoins(n) { save.coins += n; persist(); setCoins(); return save.coins; },
+    setLook(o) { setLook(o || {}, true); return { ...save.look }; },
+    getLook() { return { ...save.look }; },
+    ownsLook,
+    clearLevel(n) { save.days[n] = Math.max(save.days[n] || 0, 1); persist(); if (G.scene === "album") renderAlbum(); },
+    setMet(id, n) { save.met[id] = n; persist(); if (G.scene === "album") renderAlbum(); },
+    looks: () => LOOKS.map((i) => ({ id: i.id, kind: i.kind, price: i.price, tile: i.tile, shown: !i.tile || !!IMG["creator/" + i.tile] })),
+    get lookTab() { return lookTab; },
+    goto: (sc) => goto(sc),
     unlockDays(n) { for (let k = 1; k < n; k++) save.days[k] = Math.max(save.days[k] || 0, 1); persist(); },
     reactionTier,
     // v5b hooks
@@ -2974,6 +3164,7 @@ function exposeHook() {
     },
     shareBlob() { const u = renderShareCard().toDataURL("image/png"), b = new Blob([Uint8Array.from(atob(u.split(",")[1]), (ch) => ch.charCodeAt(0))], { type: "image/png" }); return { type: b.type, size: b.size }; },
   };
+  window.__pond = window.__game; // v5c: same hooks under the studio's name
 }
 
 // ── boot ───────────────────────────────────────────────────
