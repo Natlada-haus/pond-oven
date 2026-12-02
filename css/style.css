@@ -1,6 +1,6 @@
 /* KabKab Rounded (= Mali by Cadson Demak, renamed; SIL OFL 1.1, see assets/fonts/OFL-KabKabRounded.txt) */
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202c") format("woff2"); font-weight: 100 549; font-display: swap; }
-@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Bold.woff2?v=20261202c") format("woff2"); font-weight: 550 900; font-display: swap; }
+@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Regular.woff2?v=20261202s1") format("woff2"); font-weight: 100 549; font-display: swap; }
+@font-face { font-family: "KabKab Rounded"; src: url("../assets/fonts/KabKabRounded-Bold.woff2?v=20261202s1") format("woff2"); font-weight: 550 900; font-display: swap; }
 
 :root {
   --cream: #FFF3DC; --cream2: #F8E6C4; --coral: #F49286; --coral2: #D67367; --deep-coral: #C8432F;
@@ -1040,3 +1040,30 @@ small { font-weight: 400; }
 .al-foot { text-align: center; font-size: 11.5px; line-height: 1.4; opacity: .75; margin: 12px 6px 0; }
 .here .hc.human img { width: 30px; height: 36px; left: 0; }
 body.rm .crt-i, body.rm .cr-sw .sw { transition: none; }
+
+/* ── v6 layered chef creator + names ── */
+.cr-names { right: 10px; top: calc(var(--st) + 62px); width: 132px; display: flex; flex-direction: column; gap: 5px; }
+.nmb { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 4px; text-align: left; background: rgba(255,246,228,.93); border: 1.5px solid var(--line-s); border-radius: 14px; padding: 2px 9px 3px; font-family: var(--th); color: var(--cocoa); box-shadow: 0 2px 6px rgba(60,25,10,.18); }
+.nmb small { grid-column: 1; font-size: 11px; line-height: 1.25; opacity: .75; }
+.nmb b { grid-column: 1; font-weight: 400; font-size: 14px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nmb i { grid-column: 2; grid-row: 1 / 3; font-style: normal; font-size: 15px; opacity: .6; }
+.cr-tabs { gap: 4px; }
+.crt { width: 52px; }
+.crt-i { width: 40px; height: 40px; background: #FFF9EC; }
+.crt-i img { width: 100%; height: 100%; object-fit: contain; padding: 3px; }
+.cr-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; padding: 4px 3px 6px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; flex: 1; min-height: 0; align-content: start; }
+.crti .ti { object-fit: contain; padding: 5px; }
+.cr-btns { padding-top: 6px; }
+.cr-foot { margin-top: 3px; font-size: 11px; }
+.t-shop { margin: 4px auto 0; width: max-content; max-width: 86%; background: var(--grain), #FFF3DC; border: 2px solid var(--line); border-radius: 14px; padding: 0 12px 1px; font-size: 14px; line-height: 1.45; color: var(--cocoa); box-shadow: 0 2px 0 rgba(107,62,42,.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.nm-card { transform: scale(var(--s)); width: 330px; position: relative; background: var(--grain), var(--cream); border: 3px solid var(--line); border-radius: 26px; padding: 38px 16px 14px; box-shadow: 0 6px 0 rgba(107,62,42,.4); text-align: left; }
+.nm-card.in { animation: bubbleIn .35s cubic-bezier(.3,1.7,.5,1); }
+.nm-l { display: block; font-size: 14px; margin: 8px 4px 2px; }
+.nm-l small { font-size: 11px; margin-left: 8px; opacity: .7; }
+.nm-card input { width: 100%; font-family: var(--th); font-size: 17px; color: var(--cocoa); background: #FFFAF0; border: 2px solid rgba(107,62,42,.45); border-radius: 14px; padding: 10px 12px; outline: none; touch-action: manipulation; user-select: text; -webkit-user-select: text; }
+.nm-card input:focus { border-color: #5DAE6B; box-shadow: 0 0 0 3px rgba(93,174,107,.3); }
+.nm-err { min-height: 36px; margin-top: 6px; font-size: 13px; line-height: 1.35; color: #B2452F; text-align: center; }
+.nm-btns { display: flex; gap: 10px; }
+.nm-btns .btn { flex: 1; min-width: 0 !important; margin-top: 4px !important; font-size: 16px !important; }
+#namecard { z-index: 46; }
+.nm-card.shake { animation: shake .35s; }

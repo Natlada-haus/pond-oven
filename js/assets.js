@@ -1,6 +1,6 @@
 // Image preloader + derived caches (topping sprites with soft shadows, bowls, cheese stamps).
 // Art: hand-drawn style images made with AI image tools (Codex CLI image_generation), −15% orange.
-import { TOPPINGS, TOP_ORDER, CUSTOMERS, SHOP, LOOKS, SPECIALS } from "./content.js";
+import { TOPPINGS, TOP_ORDER, CUSTOMERS, SHOP, LOOKS, LOOK_TABS, SPECIALS } from "./content.js";
 import { makeCanvas, rng } from "./util.js";
 
 const BASE = "assets/img/";
@@ -22,11 +22,16 @@ LIST["cheese-bowl"] = "cheese-bowl.webp";
 ["ui-back", "ui-cog", "ui-tasks", "ui-coin", "ui-star", "ui-star0", "ui-lock", "ui-tabL", "ui-tabR", "ribbon", "label", "seal-gold", "seal-red", "seal-king", "lock-envelope", "lock-frame", "lock-parchment", "sparkle", "twinkle", "sign-wood", "coin-plaque",
   "ing-0", "ing-1", "ing-2", "ing-3", "ing-4", "ing-5", "tile-daily", "tile-tools", "tile-ducks", "tile-settings"].forEach((k) => { LIST["ui/" + k] = `ui/${k}.webp`; });
 SHOP.forEach((it) => { if (it.img && !LIST[it.img]) LIST[it.img] = it.img + ".webp"; });
-// v5c creator: the human chef (title + map pin) loads at boot; creator stage, item tiles and album cards load on demand
-["chef-cutout", "chef-nohat", "chef-skin"].forEach((k) => { LIST["creator/" + k] = `creator/${k}.webp`; });
-LOOKS.forEach((it) => { if (it.on) LIST["creator/" + it.on.img] = `creator/${it.on.img}.webp`; });
-const LAZY = { "creator/chef-stage": "creator/chef-stage.webp" };
-LOOKS.forEach((it) => { if (it.tile) LAZY["creator/" + it.tile] = `creator/${it.tile}.webp`; });
+// v6 creator: the layered human chef. Boot loads body + skin mask + the free default layers; every other layer and all tiles
+// load on demand (equipped ones are fetched right after the save is read, the rest when the creator opens).
+LIST["chef/l-body"] = "chef/l-body.webp"; LIST["chef/l-skinmask"] = "chef/l-skinmask.webp";
+const LAZY = { "creator/chef-stage": "creator/chef-stage.webp?v=20261202s1" };
+const DEFAULT_LAYERS = new Set(["hair-bob", "hat-chef", "top-starter", "bot-khaki", "shoes-sneaker"]);
+LOOKS.forEach((it) => {
+  if (it.layer) { const k = "chef/l-" + it.layer, f = `chef/l-${it.layer}.webp`; if (DEFAULT_LAYERS.has(it.layer)) LIST[k] = f; else LAZY[k] = f; }
+  if (it.tile) LAZY["chef/" + it.tile] = `chef/${it.tile}.webp`;
+});
+LOOK_TABS.forEach((t) => { LAZY["chef/t-ico-" + t.k] = `chef/t-${({ hair: "hair", hat: "hat", top: "top", bottom: "bot", shoes: "shoes", acc: "acc" })[t.k]}-${t.ico}.webp`; });
 SPECIALS.forEach((d) => { LAZY["album/" + d.id] = `album/${d.id}.webp`; });
 
 export const IMG = {};
