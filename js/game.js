@@ -274,6 +274,9 @@ function bg(name) {
   else if (name === "book") { // cookbook: warm dark desk behind the book
     const e = extents(), gr = g.createRadialGradient(195, (e.y0 + e.y1) * 0.35, 20, 195, (e.y0 + e.y1) * 0.4, (e.y1 - e.y0) * 0.8);
     gr.addColorStop(0, "#5b3a29"); gr.addColorStop(1, "#2c1b14"); g.fillStyle = gr; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
+    const dk = IMG["bg-desk"]; // polish-1202: painted lamp-lit desk (props at the edges) instead of flat dark bands beside the book on tablets
+    if (dk) { const w = e.x1 - e.x0, h = e.y1 - e.y0, sc = Math.max(w / dk.width, h / dk.height), dw = dk.width * sc, dh = dk.height * sc;
+      g.drawImage(dk, e.x0 + (w - dw) / 2, e.y0 + (h - dh) / 2, dw, dh); }
   } else if (name === "dio") { // shop scene: whole shop as a diorama at the top + decor placed in it
     const r = L.bgShop; g.drawImage(IMG["bg-shop"], r.x, r.y, r.w, r.h);
     const d = L.bgDio; g.drawImage(IMG["bg-shop"], d.x, d.y, d.w, d.h);
