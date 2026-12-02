@@ -2427,12 +2427,15 @@ SCENES.shop = {
     // the panel reserves ≥450px above the Back button and the chef shrinks/lifts so the hat stays in view above it.
     const pBottom = G.H - G.sb - 66, top0 = L.bgDio.toY(905), pTop = Math.round(Math.max(G.st + 150, Math.min(top0, pBottom - 520))); // fix1201 shop: smaller chef preview, more rows
     $(".shop-panel").style.top = pTop + "px";
-    const h0 = L.bgDio.toY(1010) - L.bgDio.toY(560);
-    let feet = L.bgDio.toY(1010), dh = h0;
-    // push5: headroom includes the worn hat's rise above the sprite (the redrawn hats are taller than the white one)
-    const rise = hatRise(hatImg(), 1);
-    if (pTop < top0) { dh = Math.min(h0, (pTop - 22 - (G.st + 66)) / (0.53 + rise)); feet = pTop - 22 + dh * 0.5; }
-    G.chef = makeDuck(CHEF, 195, feet, dh / DUCK_H);
+    // v6: peek the player's layered chef over the ribbon (the duck-in-a-toque was the old player chef).
+    // The cropped human sprite has the hat tip at y≈0 and the chin at ≈0.33 of its height; we size so the
+    // face sits in the gap between the HUD and the ribbon, with a sliver of shoulder over the board, like the duck did.
+    const chin = 0.35;
+    const room = Math.max(72, pTop - 4 - (G.st + 66)); // HUD → just above the ribbon
+    const peek = Math.min(room - 10, Math.max(100, room * 0.72)); // leave a little air under the coin bar
+    const dh = peek / chin;
+    const feet = pTop + 2 + dh * (1 - chin); // chin kisses the board, like the old duck peek
+    G.chef = makeDuck(IMG["chef/l-body"] ? HUMAN : CHEF, 195, feet, dh / DUCK_H);
     G.cust = null;
     renderShop();
     fitShopTitle(); requestAnimationFrame(fitShopTitle);
