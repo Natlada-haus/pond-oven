@@ -159,7 +159,10 @@ function resize() {
   const ins = insets();
   const aw = vw - ins.l - ins.r, ah = vh - ins.t - ins.b;
   let s = aw / 390, H = ah / s;
-  if (H < 640) { H = 640; s = ah / 640; }
+  // polish-1202: tablets / wide screens get the phone's proportions (≥ 780 logical px tall) instead of a squashed 640 column, so every
+  // screen (book, shop list, creator grid) keeps its phone layout at one consistent scale; small landscape-ish phones keep the 640 floor
+  const minH = aw >= 600 ? 780 : 640;
+  if (H < minH) { H = minH; s = ah / minH; }
   G.vw = vw; G.vh = vh; G.s = s; G.H = H;
   G.ox = ins.l + (aw - 390 * s) / 2; G.oy = ins.t + (ah - H * s) / 2;
   G.dpr = Math.min(window.devicePixelRatio || 1, 3);
