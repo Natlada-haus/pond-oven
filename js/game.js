@@ -931,7 +931,7 @@ const BUB_TAIL = 18, BUB_GAP = 8;
 const orderLine = (def, order) => helloLine(def, order, (save.met[order.cust] || 0) > 0, G.day.n + G.day.i);
 function fillBubble(def, order) {
   const rec = RECIPES[order.recipe];
-  $("#b-name").textContent = def.th; $("#b-role").textContent = `${def.roleTh} · ${def.en}`;
+  $("#b-name").textContent = def.th; $("#b-role").textContent = def.roleTh;
   $("#b-day").textContent = `ถาด ${G.day.i + 1}/${G.day.orders.length}`;
   const [th, en] = orderLine(def, order);
   $("#b-line").textContent = th; $("#b-line-en").textContent = en;
@@ -982,7 +982,7 @@ function peekMemory() {
   const M = G.memory; if (!M || G.scene !== "toppings") return;
   M.peeks++;
   drawMemPreview($("#mem-peek-cv"));
-  $("#mem-peek-note").textContent = M.peeks === 1 ? "ดูซ้ำฟรี 1 ครั้ง" : "ดูซ้ำ −5 คะแนน";
+  $("#mem-peek-note").textContent = M.peeks === 1 ? "ดูซ้ำได้ 1 ครั้ง ไม่เสียคะแนน" : "ดูซ้ำ −5 คะแนน";
   show("#mem-peek"); animIn($("#mem-peek"));
   clearTimeout(G.peekT); G.peekT = setTimeout(() => show("#mem-peek", false), 1700);
   $("#btn-peek small").textContent = "ครั้งต่อไป −5";
@@ -1398,7 +1398,7 @@ function drawCheeseBlock(c, x, y, a) {
 SCENES.toppings = {
   enter() {
     setInstr("toppings"); G.pizza.stage = "toppings"; G.pizza.shredA = 1; G.held = null; layoutTrays(); orderChips(); this.prog();
-    if (G.memory) { show("#btn-peek"); $("#btn-peek small").textContent = G.memory.peeks ? "ครั้งต่อไป −5" : "ฟรี 1 ครั้ง"; $("#i-th").textContent = "วางท็อปปิ้งจากความจำ ให้ครบและตรงที่"; $("#i-en").textContent = "Place the toppings from memory"; }
+    if (G.memory) { show("#btn-peek"); $("#btn-peek small").textContent = G.memory.peeks ? "ครั้งต่อไป −5" : "ไม่เสียคะแนน 1 ครั้ง"; $("#i-th").textContent = "วางท็อปปิ้งจากความจำ ให้ครบและตรงที่"; $("#i-en").textContent = "Place the toppings from memory"; }
   },
   prog() {
     const rec = G.order.need, cnt = toppingCounts();
@@ -2202,7 +2202,7 @@ function renderCookbook(anim) {
   h += `<div class="bn-seal${unlockedRec ? " got" : ""}" style="top:${B + 46}px"><b class="ink">${unlockedRec ? "ได้สูตร" : `ด่าน ${page * 5}`}</b><span>${unlockedRec ? "แล้ว!" : "ปลดล็อก"}</span></div>`;
   // tile bar (icon set C)
   const tile = (id, img, th, en, hot) => `<button class="tile${hot ? " hot" : ""}" id="${id}"><img src="${UI(img)}" alt=""><b>${th}</b><small>${en}</small>${id === "t-daily" ? questBadge() : ""}</button>`;
-  h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "วันนี้", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดลูกค้า", "Customers")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
+  h += `<div class="tiles" style="top:${Lt.tilesTop}px">${tile("t-daily", "tile-daily", "ราชโองการ", "", true)}${tile("t-tools", "tile-tools", "เครื่องมือ", "Tools shop")}${tile("t-ducks", "tile-ducks", "สมุดลูกค้า", "Customers")}${tile("t-set", "tile-settings", "ตั้งค่า", "Settings")}</div>`;
   h += `<div class="cb-foot" style="top:${Lt.tilesTop + 92}px">${curN ? `ด่านที่เล่นอยู่: ด่าน ${curN} · ${LV(curN).th}` : "ผ่านครบทุกด่านแล้ว"} · หน้า ${page}/4</div>`;
   el.innerHTML = h;
   // page art
@@ -2212,7 +2212,7 @@ function renderCookbook(anim) {
   const now = composite(pageStates(page));
   if (anim && LV(anim.n).page === page) cbAnimate(g, cvEl, anim, now, Lt);
   else g.drawImage(now, 0, 0, cvEl.width, cvEl.height);
-  placeHere();
+  placeLabels(); placeHere();
   // wiring
   el.querySelectorAll(".node").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const n = +b.dataset.n; audio.tap(); buzz(6); tapRipple(e);
     if (n > unlockedDay()) { toast("ผ่านด่านก่อนหน้าก่อนนะ", "Clear the level before first", "warn"); animIn(b, "shake"); return; }
@@ -2226,6 +2226,29 @@ function renderCookbook(anim) {
 }
 // fix1201: put the "you are here" marker beside the current node on the side with the most room: try right / left at a
 // few heights and keep the first spot that stays inside the page and touches no other node, star, lock, name, tab or head.
+// polish-1202: a level name sits under its node — unless that lands on the next ring / name (short phones), then it moves beside the node
+function placeLabels() {
+  const nodes = [...document.querySelectorAll("#cookbook .node")], page = $(".cb-page"); if (!nodes.length || !page) return;
+  const R = (e) => e.getBoundingClientRect(), pr = R(page);
+  const ring = (n) => { const b = R(n.querySelector(".nn") || n); const cx = b.left + b.width / 2, cy = b.top + b.height / 2, r = Math.max(b.width, b.height) / 2 + 5; return { l: cx - r, t: cy - r, r: cx + r, b: cy + r }; };
+  const rings = nodes.map(ring);
+  const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+  const rect = (e) => { const b = R(e); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+  const placed = [];
+  nodes.forEach((n, i) => {
+    const nm = n.querySelector(".nm"); if (!nm) return;
+    let best = null;
+    for (const cls of ["", "sr", "sl"]) {
+      nm.classList.remove("sr", "sl"); if (cls) nm.classList.add(cls);
+      const b = rect(nm); let cost = 0;
+      rings.forEach((rg, j) => { if (j !== i) cost += ov(b, rg); }); placed.forEach((q) => { cost += ov(b, q); });
+      cost += (Math.max(0, pr.left + 22 - b.l) + Math.max(0, b.r - (pr.right - 10)) + Math.max(0, b.b - (pr.bottom - 6))) * 60;
+      if (!best || cost < best.cost) best = { cost, cls }; if (cost === 0) break;
+    }
+    nm.classList.remove("sr", "sl"); if (best.cls) nm.classList.add(best.cls);
+    placed.push(rect(nm));
+  });
+}
 function placeHere() {
   const m = $("#cb-here"); if (!m) return;
   const node = $("#cookbook .node.cur"); if (!node) { m.remove(); return; }
@@ -2234,17 +2257,17 @@ function placeHere() {
   const page = R($(".cb-page")), nr = R(node);
   const obs = [];
   el.querySelectorAll(".node").forEach((n) => { if (n !== node) obs.push(R(n)); n.querySelectorAll(".st,.lk,.royal-seal,.nm").forEach((c) => obs.push(R(c))); });
-  el.querySelectorAll("#cb-head,.cb-tab,.tab-hint,.bn-ribbon,.tiles").forEach((c) => obs.push(R(c)));
+  el.querySelectorAll("#cb-head,.cb-tab,.tab-hint,.bn-ribbon,.tiles,.bn-strip,.cb-foot").forEach((c) => obs.push(R(c)));
   const hit = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  m.classList.remove("left"); const mw = m.offsetWidth, mh = m.offsetHeight;
+  m.classList.remove("left"); const mw = Math.max(m.offsetWidth, 32), mh = Math.max(m.offsetHeight, 66); // the sprite may still be decoding — never measure it as 0
   const cy = nr.y + nr.h / 2, inset = 8, padL = 20; // the red bookmark ribbon covers the page's left edge
   let best = null;
-  for (const dy of [0, 12, -12, 24, -24, 36, 48]) for (const side of ["right", "left"]) {
-    const x = side === "right" ? nr.x + nr.w + 6 : nr.x - 6 - mw, y = cy - mh / 2 + dy, box = { x, y, w: mw, h: mh };
+  fit: for (const dx of [0, 10, 22]) for (const dy of [0, 12, -12, 24, -24, 36, -36, 48, -48, 60, -60, 72, -72]) for (const side of ["right", "left"]) {
+    const x = side === "right" ? nr.x + nr.w + 6 + dx : nr.x - 6 - mw - dx, y = cy - mh / 2 + dy, box = { x, y, w: mw, h: mh };
     const out = Math.max(0, page.x + padL - x) + Math.max(0, x + mw - (page.x + page.w - inset)) + Math.max(0, page.y + inset - y) + Math.max(0, y + mh - (page.y + page.h - inset));
     const cost = obs.reduce((a, o) => a + hit(box, o), 0) + out * 40;
     if (!best || cost < best.cost) best = { cost, x, y, side };
-    if (cost === 0) break;
+    if (cost === 0) break fit;
   }
   m.style.left = best.x.toFixed(1) + "px"; m.style.top = best.y.toFixed(1) + "px";
   m.classList.toggle("left", best.side === "left");
@@ -2362,7 +2385,7 @@ SCENES.dayend = {
     if (bonus > 0) track("coins_earned", { n: bonus, src: "level_stars" });
     if (gift > 0) track("coins_earned", { n: gift, src: "level_gift" });
     // fix1201 r2: the level shows ONE name everywhere (map node, footer, intro, day-end): Thai name first + small English
-    $("#de-rib").innerHTML = `${stars === 0 ? "จบ" : "ผ่าน"}ด่าน ${D.n}${stars === 0 ? "" : "!"}<small>${d.th} · ${d.en}</small>`;
+    $("#de-rib").innerHTML = `${stars === 0 ? "จบ" : "ผ่าน"}ด่าน ${D.n}${stars === 0 ? "" : "!"}<small>${d.th}</small>`;
     popStars($("#de-stars"), stars, 400, "dayend");
     $("#de-total").innerHTML = `คะแนนรวม <b>${total}</b><small>1 ดาว ${tot[0]} · 2 ดาว ${tot[1]} · 3 ดาว ${tot[2]}</small>`;
     const lines = [["ไม่เป็นไรนะ ลองอีกครั้งกัน เชฟเชื่อว่าทำได้!", "That's okay, let's try again!"], ["ผ่านแล้ว! ด่านต่อไปเปิดแล้วนะ", "Cleared! The next level is open."],
@@ -2435,7 +2458,7 @@ function renderShop() {
   $("#loadout").innerHTML = `<button class="lo-chef" id="lo-chef" aria-label="แต่งตัวเชฟ"><img src="${chefHeadURL()}" alt=""><span>แต่งตัว</span></button>` + ["hat", "plate", "decor"].map(slotHTML).join("");
   $("#lo-chef").addEventListener("click", () => { audio.tap(); G.creatorBack = "shop"; goto("creator"); });
   if (shopTab === "corner") {
-    $("#shop-grid").innerHTML = `<div class="corner-head">ดาวทั้งหมด ${totalStars()} ดวง (รวมดาวโบนัสจากราชโองการ) · เก็บดาวเพื่อเปิดมุมใหม่<small>Total stars unlock free corners & festivals</small></div>` + cornerCards();
+    $("#shop-grid").innerHTML = `<div class="corner-head">ดาวทั้งหมด ${totalStars()} ดวง (รวมดาวโบนัสจากราชโองการ) · เก็บดาวเพื่อเปิดมุมใหม่</div>` + cornerCards();
     $("#shop-grid").querySelectorAll(".buy.corner").forEach((b) => b.addEventListener("click", () => cornerAction(b.dataset.c)));
     $("#shop-grid").scrollTop = 0; moreCue();
     return;
@@ -2715,7 +2738,7 @@ function kingPraise(then) {
 function openShelf() {
   const lock = `<img class="sh-lock" src="${UI("ui-lock")}" alt="">`;
   $("#shelf-list").innerHTML = SHELF.map((b) => {
-    if (b.id === 1) return `<button class="bk open" data-b="1"><span class="bk-n">เล่ม 1</span><b>${b.th}</b><small>${levelStars()}/60 ดาว · เล่นฟรี</small></button>`;
+    if (b.id === 1) return `<button class="bk open" data-b="1"><span class="bk-n">เล่ม 1</span><b>${b.th}</b><small>${levelStars()}/60 ดาว · เล่นได้เลย</small></button>`;
     if (b.id === 2) return `<button class="bk peek" data-b="2"><img class="bk-art" src="${imgURL("decor-2")}" alt="">${lock}<span class="bk-n">เล่ม 2</span><b>${b.th}</b><small>แอบดูเล่ม 2 · ${b.teaser}</small></button>`;
     if (b.id <= 5) return `<button class="bk locked" data-b="${b.id}">${lock}<span class="bk-n">เล่ม ${b.id}</span><b>${b.th}</b><small>ปลดล็อกพร้อมเล่ม 2–5</small></button>`;
     return `<div class="bk soon"><span class="bk-n">เล่ม ${b.id}</span><b>${b.th}</b><small>เร็ว ๆ นี้</small></div>`;
@@ -2846,14 +2869,14 @@ function tutShow(key) {
   const el = $("#tut"), ins = $("#instr");
   $(".tut-rib").innerHTML = tip ? "เคล็ดลับ<small>Tip</small>" : "บทสอน<small>How to play</small>";
   show("#btn-tut-skip", !tip);
-  show("#tut");
+  show("#tut"); document.body.classList.add("tut-on"); // the tutorial card says it once — the HUD instruction line waits
   // sit in free table space: below the pizza (above the progress bar) — except toppings (bowls there) and oven
   const L = G.L, h = el.offsetHeight, below = L.py + L.R * 1.12, barTop = G.H - G.sb - 64;
   if (["toppings", "oven", "oven2", "crisptip"].includes(key) || barTop - below < h) el.style.top = Math.round(ins.offsetTop + ins.offsetHeight + 8) + "px";
   else el.style.top = Math.round(Math.max(below, barTop - h - 6)) + "px";
   animIn(el);
 }
-function tutHide() { G.tut = null; show("#tut", false); }
+function tutHide() { G.tut = null; show("#tut", false); document.body.classList.remove("tut-on"); }
 function drawHand(c, x, y, a = 1, press = 0) {
   c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(-0.35);
   if (press > 0) { c.strokeStyle = `rgba(42,140,122,${0.85 * (1 - press * 0.6)})`; c.lineWidth = 4; circ(c, 0, 0, 10 + press * 16); c.stroke(); }
@@ -2925,7 +2948,7 @@ function cornerCards() {
     const open = ts >= c.stars, on = save.corner === c.id && open;
     const ico = c.id === "lantern" && IMG["decor-1"] ? `<img src="${imgURL("decor-1")}" alt="">` : `<img src="${imgURL("fx/sparkle")}" alt="">`;
     const btn = !open ? `<span class="need"><img src="${UI("ui-lock")}" alt=""><img src="${UI("ui-star")}" alt="">${ts}/${c.stars}</span>` : `<button class="buy corner${on ? " on" : " use"}" data-c="${c.id}">${on ? "เปิดอยู่" : "เปิดมุมนี้"}</button>`;
-    return `<div class="it wide${open ? " owned" : " locked"}${on ? " on" : ""}">${ico}<span class="cw"><b>${c.th}</b><small>${c.en} · ปลดล็อกที่ ${c.stars} ดาว</small><span class="csub">${c.sub}</span></span>${btn}</div>`;
+    return `<div class="it wide${open ? " owned" : " locked"}${on ? " on" : ""}">${ico}<span class="cw"><b>${c.th}</b><small>ปลดล็อกที่ ${c.stars} ดาว</small><span class="csub">${c.sub}</span></span>${btn}</div>`;
   }).join("");
 }
 function cornerAction(id) {
@@ -3438,6 +3461,22 @@ function exposeHook() {
   window.__pond = window.__game; // v5c: same hooks under the studio's name
 }
 
+// polish-1202 (batch 9): the browser / phone Back button walks back through the game (sheet → screen → map → title) instead of leaving it
+function wireHistory() {
+  try { history.replaceState({ po: 1 }, ""); history.pushState({ po: 2 }, ""); } catch (e) { return; }
+  const guard = () => { try { history.pushState({ po: 2 }, ""); } catch (e) { /* ignore */ } };
+  window.addEventListener("popstate", () => {
+    const ov = [...document.querySelectorAll(".modal:not(.hide), #intro:not(.hide)")].pop();
+    if (ov) { guard(); if (ov.id === "namecard" && nameFirst) return; const x = ov.querySelector("#btn-in-back,#sup-x,#btn-sh-close,#btn-q-close,#btn-close,[id$='-close'],[id$='-x']"); if (x) x.click(); else show("#" + ov.id, false); return; }
+    if (G.trans) { guard(); return; }
+    const S = G.scene;
+    if (S === "title") { history.back(); return; }
+    guard();
+    if (S === "creator") creatorBack(); else if (S === "shop") $("#btn-shop-back").click(); else if (S === "album") $("#al-back").click();
+    else if (S === "cookbook") goto("title"); else if (S === "dayend" || S === "result") { /* use the buttons */ } else openSettings();
+  });
+}
+
 // ── boot ───────────────────────────────────────────────────
 export async function boot() {
   document.title = `${GAME_TITLE} — ${TAGLINE_TH}`;
@@ -3447,7 +3486,7 @@ export async function boot() {
   const fill = $("#load-fill");
   await preload((p) => { fill.style.width = Math.round(p * 100) + "%"; });
   TOP_ORDER.forEach((t) => { G.toppingIcons[t] = imgURL("top-" + t); });
-  wireUI();
+  wireUI(); wireHistory();
   applyNames();
   resize();
   window.addEventListener("resize", resize);
