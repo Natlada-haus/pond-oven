@@ -221,6 +221,12 @@ function layoutTrays() {
   lab.innerHTML = L.trays.map((t) => `<span style="left:${t.x}px">${TOPPINGS[t.type].th}</span>`).join("");
 }
 function extents(sc = 1) { return { x0: -G.ox / G.s, y0: -G.oy / G.s, x1: (G.vw - G.ox) / G.s, y1: (G.vh - G.oy) / G.s }; }
+// polish-1202 (batch 12): where the painted art does not reach the screen edge (tall phones) its edge rows are stretched out — no flat band / seam
+function edgeFill(g, im, r) {
+  const e = extents(); if (!im) return;
+  if (r.y > e.y0 + 0.5) { g.drawImage(im, 0, 0, im.width, 3, r.x, e.y0 - 1, r.w, r.y - e.y0 + 2); g.fillStyle = "rgba(90,45,25,.18)"; g.fillRect(r.x, e.y0 - 1, r.w, r.y - e.y0 + 2); }
+  const by = r.y + r.h; if (by < e.y1 - 0.5) { g.drawImage(im, 0, im.height - 3, im.width, 3, r.x, by - 1, r.w, e.y1 - by + 2); }
+}
 function bg(name) {
   if (G.bgs[name]) return G.bgs[name];
   const k = Math.min(G.dpr, 2);
@@ -232,7 +238,7 @@ function bg(name) {
     // polish-1202 (batch 4/8): the prep steps keep the painted shop around them — the shop scene (softly dimmed) behind,
     // the painted prep table (cloth, rolling pin, basil, lamp) fitted to the width under the pizza, its ends feathered.
     const e = extents(), rs = L.bgShop, im = IMG["bg-table"];
-    g.drawImage(IMG["bg-shop"], rs.x, rs.y, rs.w, rs.h);
+    edgeFill(g, IMG["bg-shop"], rs); g.drawImage(IMG["bg-shop"], rs.x, rs.y, rs.w, rs.h);
     g.fillStyle = "rgba(90,45,25,.22)"; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
     const k = 402 / im.width, w = im.width * k, h = im.height * k, x = 195 - w / 2, y = Math.round(L.py - h * 0.6);
     const tc = makeCanvas(Math.ceil(w), Math.ceil(h)), tg = tc.getContext("2d"); tg.imageSmoothingQuality = "high"; tg.drawImage(im, 0, 0, w, h);
@@ -241,7 +247,7 @@ function bg(name) {
     tg.fillStyle = fg; tg.fillRect(0, 0, w, h);
     g.save(); g.shadowColor = "rgba(60,25,10,.35)"; g.shadowBlur = 18; g.drawImage(tc, x, y); g.restore();
   }
-  else if (name === "shop") { const r = L.bgShop; g.drawImage(IMG["bg-shop"], r.x, r.y, r.w, r.h); }
+  else if (name === "shop") { const r = L.bgShop; edgeFill(g, IMG["bg-shop"], r); g.drawImage(IMG["bg-shop"], r.x, r.y, r.w, r.h); }
   else if (name === "counter") { // counter + items layer, drawn over the customer
     const r = L.bgShop, im = IMG["bg-shop-front"];
     g.drawImage(im, r.x, r.toY(BG.shop.frontTop), im.width * r.k, im.height * r.k);
@@ -249,7 +255,7 @@ function bg(name) {
     const e = extents(), r = (G.crL || crLayout()).stage, im = IMG["creator/chef-stage"];
     g.fillStyle = "#E9B9A0"; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
     if (im) g.drawImage(im, r.x, r.y, 1024 * r.k, 1536 * r.k);
-  } else if (name === "oven") { const r = L.bgOven; g.drawImage(IMG["bg-oven"], r.x, r.y, r.w, r.h); }
+  } else if (name === "oven") { const r = L.bgOven; edgeFill(g, IMG["bg-oven"], r); g.drawImage(IMG["bg-oven"], r.x, r.y, r.w, r.h); }
   else if (name === "book") { // cookbook: warm dark desk behind the book
     const e = extents(), gr = g.createRadialGradient(195, (e.y0 + e.y1) * 0.35, 20, 195, (e.y0 + e.y1) * 0.4, (e.y1 - e.y0) * 0.8);
     gr.addColorStop(0, "#5b3a29"); gr.addColorStop(1, "#2c1b14"); g.fillStyle = gr; g.fillRect(e.x0, e.y0, e.x1 - e.x0, e.y1 - e.y0);
