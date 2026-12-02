@@ -3073,7 +3073,7 @@ function drawTut(c) {
 const CHEF_LINES = [
   ["สวัสดีจ้า! ฉันเชฟปัง วันนี้มาอบพิซซ่าให้เพื่อน ๆ ริมบึงกันนะ", "Hi! I'm Chef Pang. Let's bake for our pond friends!"],
   ["เตาอุ่นแล้ว! พร้อมทำพิซซ่ากันหรือยัง", "The oven is warm! Ready to cook?"],
-  ["ก๊าบ ๆ วันนี้ลูกค้ารออยู่เต็มเลย", "Quack! Lots of customers today."],
+  ["วันนี้เป็ด ๆ มารอกินพิซซ่าเต็มร้านเลย", "The ducks are lining up today!"],
 ];
 function chefSay(i) {
   const [th0, en0] = CHEF_LINES[i % CHEF_LINES.length], ch = G.chef; if (!ch) return;
