@@ -1179,3 +1179,6 @@ body.tut-on #i-th, body.tut-on #i-en { display: none !important; }
 .nm-l small { font-size: 13px; color: #6f5040; }
 .node .nm.sr { top: 9px; left: calc(100% + 4px); transform: rotate(-1deg); }
 .node .nm.sl { top: 9px; left: auto; right: calc(100% + 4px); transform: rotate(-1deg); }
+/* polish-1202 (batch 2): colour swatches get a 44px touch target (36px dot + invisible 4px halo) */
+.cr-sw .sw { width: 36px; height: 36px; position: relative; flex: none; }
+.cr-sw .sw::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
