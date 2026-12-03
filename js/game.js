@@ -555,26 +555,97 @@ function variantsFor(it, img) { // 3 variants for a piece: [{t:[r,g,b], sw}]
   for (let k = 0; k < TARGET_HUES.length && out.length < 3; k++) { const th = TARGET_HUES[(st + k) % TARGET_HUES.length]; if (a.neutral || hueDiff(th, a.hue) >= 55) out.push(th); }
   return out.map((th) => { const t = a.neutral ? hsl2rgb(th, 0.62, 0.8) : hsl2rgb(th, 0.5, 0.6); return { t, sw: `rgb(${t.map(Math.round).join(",")})` }; });
 }
+// polish-1203: the recolor works on the piece's FABRIC only and leaves the painted outline alone. The old mask recoloured every outline
+// pixel lighter than L .30, so the half-lit side of the brown outline turned dark blue/green/purple while the rest stayed brown (ragged,
+// two-tone, fringed edge) and anti-aliased rim pixels came out as a mix of tinted and untinted. Now every pixel near the silhouette is
+// UNMIXED: P = (1-k)·fabric + k·ink, where fabric = the local fabric colour just inside the rim (normalised blur of the interior) and
+// ink = the piece's own outline colour. The fabric part is tinted, the ink part is kept as painted → one clean brown outline in every colour.
+const rimBlur = (src, W, H, r) => { // separable box blur (running sum), r px
+  const tmp = new Float32Array(src.length), out = new Float32Array(src.length), n = 2 * r + 1;
+  for (let y = 0; y < H; y++) { const o = y * W; let a = 0; for (let x = -r; x <= r; x++) a += src[o + Math.min(W - 1, Math.max(0, x))];
+    for (let x = 0; x < W; x++) { tmp[o + x] = a / n; a += src[o + Math.min(W - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; } }
+  for (let x = 0; x < W; x++) { let a = 0; for (let y = -r; y <= r; y++) a += tmp[Math.min(H - 1, Math.max(0, y)) * W + x];
+    for (let y = 0; y < H; y++) { out[y * W + x] = a / n; a += tmp[Math.min(H - 1, y + r + 1) * W + x] - tmp[Math.max(0, y - r) * W + x]; } }
+  return out;
+};
+function edgeDist(inside, W, H) { // chamfer distance (px) from each inside pixel to the nearest outside pixel (0 outside)
+  const d = new Float32Array(inside.length), INF = 1e5, A = 1, B = 1.4142;
+  for (let i = 0; i < d.length; i++) d[i] = inside[i] ? INF : 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!d[i]) continue; let v = d[i];
+    v = Math.min(v, (x > 0 ? d[i - 1] : 0) + A, (y > 0 ? d[i - W] : 0) + A, (x > 0 && y > 0 ? d[i - W - 1] : 0) + B, (x < W - 1 && y > 0 ? d[i - W + 1] : 0) + B); d[i] = v; }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (!d[i]) continue; let v = d[i];
+    v = Math.min(v, (x < W - 1 ? d[i + 1] : 0) + A, (y < H - 1 ? d[i + W] : 0) + A, (x < W - 1 && y < H - 1 ? d[i + W + 1] : 0) + B, (x > 0 && y < H - 1 ? d[i + W - 1] : 0) + B); d[i] = v; }
+  return d;
+}
+const OUTLINE_BROWN = [114, 60, 26]; // the painted outline colour shared by every piece (measured: starter tee, chef toque, khaki shorts …)
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function recolored(it, v, img, k) { // → drawable (the original image when v === 0)
   if (!img || !v) return img;
   const ck = k + "~" + v; if (varCache[ck]) return varCache[ck];
   const sp = variantsFor(it, img)[v - 1]; if (!sp) return img;
   try {
     const c = makeCanvas(img.width, img.height), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0);
-    const id = g.getImageData(0, 0, c.width, c.height), d = id.data, hair = it.kind === "c-hair", a = analyze(img), N = d.length / 4;
+    const id = g.getImageData(0, 0, c.width, c.height), d = id.data, hair = it.kind === "c-hair", a = analyze(img), N = d.length / 4, W = c.width, H = c.height;
     const lum = new Float32Array(N), wt = new Float32Array(N); let ls = 0, ws = 0;
     for (let p = 0, i = 0; p < N; p++, i += 4) {
       if (d[i + 3] === 0) continue;
       const L = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255, [h, s] = rgb2hsl(d[i], d[i + 1], d[i + 2]);
-      const line = hair ? Math.min(1, Math.max(0, (0.16 - L) / 0.08)) : Math.min(1, Math.max(0, (0.3 - L) / 0.12));
+      let line = hair ? Math.min(1, Math.max(0, (0.16 - L) / 0.08)) : Math.min(1, Math.max(0, (0.3 - L) / 0.12));
+      if (line && !hair) line *= 1 - sstep(8, 14, hueDiff(h, 24)); // dark folds/shadows of red, blue … cloth are fabric (tinted), only the brown ink stays as painted
       const sel = hair ? 1 : a.neutral ? 1 - Math.min(1, Math.max(0, (s - 0.22) / 0.18)) : Math.min(1, Math.max(0, (s - 0.12) / 0.12)) * (1 - Math.min(1, Math.max(0, (hueDiff(h, a.hue) - 28) / 18)));
       lum[p] = L; wt[p] = sel * (1 - line); if (wt[p] > 0.5 && d[i + 3] > 200) { ls += L; ws++; }
     }
     const mean = ws ? ls / ws : 0.6, T = sp.t;
+    let rimTf = () => null;
+    const shade = (L) => { const sh = L / mean; return [0, 1, 2].map((j) => { let v2 = T[j] * sh; if (sh > 1) v2 = T[j] + (255 - T[j]) * Math.min(0.55, (sh - 1) * 0.9); return Math.min(255, v2); }); }; // highlights lift towards white but never blow out (thin light slivers, stitching on dark cloth)
+    // rim unmixing (not for hair: its outline is the hair itself)
+    const ink = OUTLINE_BROWN; let rimK = null, rimF = null, rimOn = null;
+    const Wz = Math.max(3, Math.round(H * 0.009)); // rim zone (px): ≈ 2.5× the painted outline's thickness
+    if (!hair) {
+      // the pass runs on the piece's bounding box only (the art canvases are mostly empty)
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const R = Math.max(2, Wz), pad = R + 3; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+      const sw = x1 - x0 + 1, sh = y1 - y0 + 1, M = sw * sh;
+      rimK = new Float32Array(N); rimF = new Float32Array(N * 3); rimOn = new Uint8Array(N);
+      rimTf = (p) => shade((rimF[p * 3] * 0.3 + rimF[p * 3 + 1] * 0.59 + rimF[p * 3 + 2] * 0.11) / 255);
+      if (x1 >= x0 && y1 >= y0) {
+        const idx = (q) => ((y0 + ((q / sw) | 0)) * W + x0 + (q % sw)); // sub index → full pixel index
+        const ins = new Uint8Array(M); for (let q = 0; q < M; q++) ins[q] = d[idx(q) * 4 + 3] > 128 ? 1 : 0;
+        const de = edgeDist(ins, sw, sh);
+        const fr = new Float32Array(M), fg = new Float32Array(M), fb = new Float32Array(M), fw = new Float32Array(M);
+        for (let q = 0; q < M; q++) { const p = idx(q), i = p * 4; if (ins[q] && de[q] > Wz && wt[p] > 0.5 && d[i + 3] > 200) { fr[q] = d[i]; fg[q] = d[i + 1]; fb[q] = d[i + 2]; fw[q] = 1; } }
+        const br = rimBlur(fr, sw, sh, R), bg = rimBlur(fg, sw, sh, R), bb = rimBlur(fb, sw, sh, R), bw = rimBlur(fw, sw, sh, R);
+        const reach = Wz + 2, kb = Math.max(0.8, Wz * 0.22); // pixels within kb px of the edge are always outline
+        for (let q = 0; q < M; q++) {
+          const p = idx(q), i = p * 4;
+          if (!ins[q]) { if (d[i + 3]) { rimK[p] = 1; rimF[p * 3] = ink[0]; rimF[p * 3 + 1] = ink[1]; rimF[p * 3 + 2] = ink[2]; } continue; } // anti-aliased outer rim = outline
+          if (de[q] > reach) continue;
+          if (bw[q] < 0.02) { // thin parts (straps, laces, slivers): no fabric reference nearby → outline = what is dark, the rest is fabric tinted by its own light
+            const Lp0 = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255; rimOn[p] = 1; rimK[p] = 1 - sstep(0.3, 0.46, Lp0); rimF[p * 3] = d[i]; rimF[p * 3 + 1] = d[i + 1]; rimF[p * 3 + 2] = d[i + 2]; continue; }
+          rimOn[p] = 1;
+          const F = [br[q] / bw[q], bg[q] / bw[q], bb[q] / bw[q]], u = [F[0] - ink[0], F[1] - ink[1], F[2] - ink[2]], uu = u[0] * u[0] + u[1] * u[1] + u[2] * u[2];
+          let kk = 0;
+          if (uu > 1600) { const kp = ((F[0] - d[i]) * u[0] + (F[1] - d[i + 1]) * u[1] + (F[2] - d[i + 2]) * u[2]) / uu; kk = Math.min(1, Math.max(0, (kp - 0.12) / 0.7)); }
+          const Lf = (F[0] * 0.3 + F[1] * 0.59 + F[2] * 0.11) / 255, Lp = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255;
+          kk = Math.max(kk, (1 - sstep(kb, kb + 1.6, de[q])) * sstep(0.02, 0.12, Lf - Lp)); // the outermost px count as outline only if darker than the fabric
+          kk *= 1 - sstep(Wz, reach, de[q]); // eases into the interior path
+          rimK[p] = kk; rimF[p * 3] = F[0]; rimF[p * 3 + 1] = F[1]; rimF[p * 3 + 2] = F[2];
+        }
+      }
+    }
     for (let p = 0, i = 0; p < N; p++, i += 4) {
-      const w = wt[p]; if (!w) continue;
-      const sh = lum[p] / mean;
-      for (let j = 0; j < 3; j++) { let v2 = T[j] * sh; if (sh > 1) v2 = T[j] + (255 - T[j]) * Math.min(1, (sh - 1) * 1.2); d[i + j] = d[i + j] * (1 - w) + Math.min(255, v2) * w; }
+      const kk = rimK ? rimK[p] : 0; let w = wt[p];
+      if (rimK && rimOn[p] && kk < 1) w = Math.max(w, (1 - kk) * sstep(mean * 0.85, mean, lum[p])); // near-white highlights beside the outline are fabric too (no cream specks)
+      if (!w && !kk) continue;
+      const tt = w ? shade(lum[p]) : null;
+      for (let j = 0; j < 3; j++) {
+        const std = w ? d[i + j] * (1 - w) + tt[j] * w : d[i + j];
+        if (!kk) { d[i + j] = std; continue; }
+        const tf = rimTf(p), lp = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255, inkv = Math.min(255, ink[j] * Math.min(1.2, Math.max(0.9, lp / 0.27))), // the outline keeps a little of its painted wobble
+          rim = tf[j] * (1 - kk) + inkv * kk, m = sstep(0, 0.25, kk);
+        d[i + j] = std * (1 - m) + rim * m;
+      }
     }
     g.putImageData(id, 0, 0); return (varCache[ck] = c);
   } catch (e) { return img; }
