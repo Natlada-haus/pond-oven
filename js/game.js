@@ -813,32 +813,63 @@ function animIn(el, cls = "in") { el.classList.remove(cls); void el.offsetWidth;
 // polish-1203: purchase confirm — EVERY coin spend (dress-the-chef tiles, shop buy + upgrade) asks first. Shows the item, the price and the coins left,
 // Cancel (default focus, Esc, tap outside, phone Back) spends nothing; Confirm spends and then runs the purchase. A Confirm tap within 350 ms of the card
 // opening is ignored so a double-tap on a tile can never buy by accident.
+// Review: every string is filled in ONE language (html lang, via uiLang/txt — the same th/en pairs the rest of the game already keeps).
+// No bilingual concatenation. The old "ตอนนี้มี N เหรียญ · you have" line mixed English into the Thai UI, overflowed at 360, and the
+// mid-dot separator was rewritten by textfix as U+00A0 (NBSP) which KabKab at weight 300 draws as tofu. data-noglue keeps textfix off the card.
+// Not-enough coins uses the same card: one OK button, how many coins you are short, never a real-money offer.
 let buyAsk = null;
-function askBuy({ th, en = "", price, img = "" }, yes) {
-  if (buyAsk) return;
-  const have = save.coins, left = have - price;
-  $("#buy-name").textContent = th; $("#buy-name-en").textContent = en; $("#buy-price").textContent = price; $("#buy-left").textContent = left; $("#buy-have").textContent = have;
-  const pic = $("#buy-img"); if (img) { pic.src = img; pic.parentElement.classList.remove("none"); } else { pic.removeAttribute("src"); pic.parentElement.classList.add("none"); }
-  $("#btn-buy-ok").setAttribute("aria-label", `ยืนยันซื้อ ${th} ราคา ${price} เหรียญ · Confirm, buy ${en || th} for ${price} coins`);
-  buyAsk = { yes, opener: document.activeElement, at: performance.now() };
-  show("#buyconfirm"); animIn($("#buyconfirm .buy-card")); audio.tap();
-  $("#btn-buy-x").focus({ preventScroll: true });
+function uiLang() { return (document.documentElement.getAttribute("lang") || "th").toLowerCase().startsWith("en") ? "en" : "th"; }
+function txt(th, en) { return uiLang() === "en" ? (en || th) : th; }
+function setUiLang(l) {
+  document.documentElement.setAttribute("lang", String(l || "th").toLowerCase().startsWith("en") ? "en" : "th");
+  if (buyAsk) fillBuyCard(buyAsk.mode, buyAsk.info);
+  return uiLang();
 }
+function fillBuyCard(mode, { th, en = "", price, img = "" }) {
+  const short = mode === "short", have = save.coins, left = have - price, need = Math.max(0, price - have), name = txt(th, en);
+  $("#buyconfirm .buy-card").classList.toggle("short", short);
+  $("#buy-title").textContent = short ? txt("เหรียญไม่พอ", "Not enough coins") : txt("ซื้อชิ้นนี้ไหม?", "Buy this?");
+  $("#buy-name").textContent = name;
+  $("#buy-price-l").textContent = txt("ราคา", "Price");
+  $("#buy-left-l").textContent = txt("เหลือหลังซื้อ", "Coins left");
+  $("#buy-price").textContent = price;
+  $("#buy-left").textContent = left;
+  $("#buy-have").textContent = short ? txt(`เหรียญไม่พอ ขาดอีก ${need} เหรียญ`, `Not enough coins. You need ${need} more coins.`) : txt(`ตอนนี้มี ${have} เหรียญ`, `You have ${have} coins`);
+  $("#btn-buy-x").textContent = txt("ยกเลิก", "Cancel");
+  $("#btn-buy-ok").textContent = short ? txt("ตกลง", "OK") : txt("ยืนยัน", "Confirm");
+  $("#btn-buy-x").classList.toggle("hide", short);
+  const pic = $("#buy-img"); if (img) { pic.src = img; pic.parentElement.classList.remove("none"); } else { pic.removeAttribute("src"); pic.parentElement.classList.add("none"); }
+  $("#btn-buy-ok").setAttribute("aria-label", short
+    ? txt(`ตกลง เหรียญไม่พอ ขาดอีก ${need} เหรียญ`, `OK, not enough coins, you need ${need} more coins`)
+    : txt(`ยืนยันซื้อ ${name} ราคา ${price} เหรียญ`, `Confirm, buy ${name} for ${price} coins`));
+  $("#btn-buy-x").setAttribute("aria-label", txt("ยกเลิก การซื้อนี้ไม่เสียเหรียญ", "Cancel, this purchase will not spend coins"));
+}
+function openBuy(mode, info, yes) {
+  if (buyAsk) return;
+  fillBuyCard(mode, info);
+  buyAsk = { yes, mode, info, opener: document.activeElement, at: performance.now() };
+  show("#buyconfirm"); animIn($("#buyconfirm .buy-card"));
+  if (mode === "short") audio.error(); else audio.tap();
+  (mode === "short" ? $("#btn-buy-ok") : $("#btn-buy-x")).focus({ preventScroll: true });
+}
+function askBuy(info, yes) { openBuy("confirm", info, yes); }
+function askShort(info) { openBuy("short", info, null); }
 function closeBuy(ok) {
   if (!buyAsk) return false;
-  if (ok && performance.now() - buyAsk.at < 350) return false;
+  if (ok && buyAsk.mode === "confirm" && performance.now() - buyAsk.at < 350) return false;
   const a = buyAsk; buyAsk = null; show("#buyconfirm", false);
   try { if (a.opener && a.opener.isConnected && a.opener.focus) a.opener.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-  if (ok) a.yes(); else audio.tap();
+  if (ok && a.mode === "confirm" && a.yes) a.yes(); else audio.tap();
   return true;
 }
+function buyFocusables() { return buyAsk && buyAsk.mode === "short" ? [$("#btn-buy-ok")] : [$("#btn-buy-x"), $("#btn-buy-ok")]; }
 function wireBuyConfirm() {
   wireBtn("#btn-buy-ok", () => closeBuy(true)); wireBtn("#btn-buy-x", () => closeBuy(false));
   $("#buyconfirm").addEventListener("click", (e) => { if (e.target === $("#buyconfirm")) closeBuy(false); });
   document.addEventListener("keydown", (e) => {
     if (!buyAsk) return;
     if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); e.stopPropagation(); closeBuy(false); return; }
-    if (e.key === "Tab") { const f = [$("#btn-buy-x"), $("#btn-buy-ok")], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+    if (e.key === "Tab") { const f = buyFocusables(), i = Math.max(0, f.indexOf(document.activeElement)); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
   }, true);
 }
 let toastTimer = 0;
@@ -2764,8 +2795,8 @@ function shopAction(id, act) {
   audio.tap(); buzz(6);
   if (act === "buy" || act === "up") { // polish-1203: ask before any coins leave the purse
     const t = tierOf(save, id), cost = act === "buy" ? (P ? P.cost[0] : it.price) : P.cost[t];
-    if (save.coins < cost) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return; }
-    askBuy({ th: act === "up" ? `${it.th} · ขั้น ${t + 1}` : it.th, en: act === "up" ? `${it.en} · tier ${t + 1}` : it.en, price: cost, img: itemImg(it) }, () => shopApply(id, act));
+    if (save.coins < cost) { askShort({ th: act === "up" ? `${it.th} ขั้น ${t + 1}` : it.th, en: act === "up" ? `${it.en}, tier ${t + 1}` : it.en, price: cost, img: itemImg(it) }); return; }
+    askBuy({ th: act === "up" ? `${it.th} ขั้น ${t + 1}` : it.th, en: act === "up" ? `${it.en}, tier ${t + 1}` : it.en, price: cost, img: itemImg(it) }, () => shopApply(id, act));
     return;
   }
   shopApply(id, act);
@@ -2773,7 +2804,7 @@ function shopAction(id, act) {
 function shopApply(id, act) {
   const it = shopItem(id); if (!it) return;
   const P = PERKS[id];
-  const pay = (n) => { if (save.coins < n) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return false; } save.coins -= n; track("coins_spent", { item: id, n, act }); return true; };
+  const pay = (n) => { if (save.coins < n) { askShort({ th: it.th, en: it.en, price: n, img: itemImg(it) }); return false; } save.coins -= n; track("coins_spent", { item: id, n, act }); return true; };
   const wear = () => { if (it.kind === "decor") save.decorEq = id; else save[it.kind] = id; };
   if (act === "buy") {
     if (!pay(P ? P.cost[0] : it.price)) return;
@@ -2921,7 +2952,7 @@ function lookTap(id, btn) {
   const rp = rewardProg(id);
   if (rp) { toast("ปลดล็อกได้เมื่อ " + rp.th + (rp.t === "stars3" ? ` (ตอนนี้ ${rp.have}/${rp.need})` : rp.t === "all" ? ` (ตอนนี้ ${rp.have}/${rp.need})` : ""), "Reward · " + rp.en, "warn"); audio.error(); if (btn) animIn(btn, "shake"); return; }
   track("purchase_tap", { id, price: it.price, kind: "look" });
-  if (save.coins < it.price) { toast("เหรียญยังไม่พอ", "Not enough coins", "warn"); audio.error(); if (btn) animIn(btn, "shake"); return; }
+  if (save.coins < it.price) { askShort({ th: it.th, en: it.en, price: it.price, img: IMG[tileKey(it)] ? imgURL(tileKey(it)) : "" }); if (btn) animIn(btn, "shake"); return; }
   askBuy({ th: it.th, en: it.en, price: it.price, img: IMG[tileKey(it)] ? imgURL(tileKey(it)) : "" }, () => lookBuy(id, it, slot)); // polish-1203: confirm first
 }
 function lookBuy(id, it, slot) {
@@ -3688,6 +3719,7 @@ function exposeHook() {
     autoStep() { const S = SCENES[G.scene]; if (S && S.finish) S.finish(); },
     resetSave() { save = structuredClone(DEFAULT_SAVE); persist(); setCoins(); },
     seedCoins(n) { save.coins = n; persist(); setCoins(); },
+    setLang: setUiLang, uiLang,
     // v5c creator / album QA hooks
     giveCoins(n) { save.coins += n; persist(); setCoins(); return save.coins; },
     setLook(o) { setLook(o || {}, true); return { ...save.look }; },

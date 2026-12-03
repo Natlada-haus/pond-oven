@@ -1227,8 +1227,12 @@ body.tut-on #i-th, body.tut-on #i-en { display: none !important; }
 .buy-v { display: inline-flex; align-items: center; gap: 5px; font-size: 22px; }
 .buy-v .coin { width: 22px; height: 22px; }
 .buy-rows .left { border-top: 2px dashed rgba(107,62,42,.28); margin-top: 4px; padding-top: 6px; color: #2A6F5F; }
-.buy-have { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: #6f5040; text-align: right; }
+.buy-have { margin: 2px 0 0; font-size: 15px; line-height: 1.7; padding: 2px 0 4px; color: #6f5040; text-align: right; overflow-wrap: anywhere; word-break: keep-all; white-space: normal; overflow: visible; }
 .buy-btns { display: flex; gap: 10px; margin-top: 10px; }
-.buy-btns .btn { flex: 1; min-width: 0 !important; min-height: 54px; margin-top: 0 !important; font-size: 18px !important; touch-action: manipulation; }
+.buy-btns .btn { flex: 1; min-width: 0 !important; min-height: 54px; margin-top: 0 !important; font-size: 18px !important; touch-action: manipulation; font-weight: 300; }
 .buy-btns .btn:focus-visible { outline: 3px solid #1E6A5C; outline-offset: 3px; }
+/* not-enough coins: same card, one OK button, no real-money offer */
+.buy-card.short #buy-row-price, .buy-card.short #buy-row-left { display: none; }
+.buy-card.short .buy-have { text-align: left; font-size: 16px; color: var(--cocoa); margin: 8px 4px 2px; }
+.buy-card.short .buy-btns { justify-content: stretch; }
 @media (prefers-reduced-motion: reduce) { .buy-card.in { animation: none; } }
