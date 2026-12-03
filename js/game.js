@@ -810,6 +810,37 @@ function chefHeadURL() {
 // ── DOM helpers ────────────────────────────────────────────
 const show = (id, on = true) => $(id).classList.toggle("hide", !on);
 function animIn(el, cls = "in") { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+// polish-1203: purchase confirm — EVERY coin spend (dress-the-chef tiles, shop buy + upgrade) asks first. Shows the item, the price and the coins left,
+// Cancel (default focus, Esc, tap outside, phone Back) spends nothing; Confirm spends and then runs the purchase. A Confirm tap within 350 ms of the card
+// opening is ignored so a double-tap on a tile can never buy by accident.
+let buyAsk = null;
+function askBuy({ th, en = "", price, img = "" }, yes) {
+  if (buyAsk) return;
+  const have = save.coins, left = have - price;
+  $("#buy-name").textContent = th; $("#buy-name-en").textContent = en; $("#buy-price").textContent = price; $("#buy-left").textContent = left; $("#buy-have").textContent = have;
+  const pic = $("#buy-img"); if (img) { pic.src = img; pic.parentElement.classList.remove("none"); } else { pic.removeAttribute("src"); pic.parentElement.classList.add("none"); }
+  $("#btn-buy-ok").setAttribute("aria-label", `ยืนยันซื้อ ${th} ราคา ${price} เหรียญ · Confirm, buy ${en || th} for ${price} coins`);
+  buyAsk = { yes, opener: document.activeElement, at: performance.now() };
+  show("#buyconfirm"); animIn($("#buyconfirm .buy-card")); audio.tap();
+  $("#btn-buy-x").focus({ preventScroll: true });
+}
+function closeBuy(ok) {
+  if (!buyAsk) return false;
+  if (ok && performance.now() - buyAsk.at < 350) return false;
+  const a = buyAsk; buyAsk = null; show("#buyconfirm", false);
+  try { if (a.opener && a.opener.isConnected && a.opener.focus) a.opener.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  if (ok) a.yes(); else audio.tap();
+  return true;
+}
+function wireBuyConfirm() {
+  wireBtn("#btn-buy-ok", () => closeBuy(true)); wireBtn("#btn-buy-x", () => closeBuy(false));
+  $("#buyconfirm").addEventListener("click", (e) => { if (e.target === $("#buyconfirm")) closeBuy(false); });
+  document.addEventListener("keydown", (e) => {
+    if (!buyAsk) return;
+    if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); e.stopPropagation(); closeBuy(false); return; }
+    if (e.key === "Tab") { const f = [$("#btn-buy-x"), $("#btn-buy-ok")], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+  }, true);
+}
 let toastTimer = 0;
 function toast(th, en = "", kind = "good") {
   const el = $("#toast");
@@ -1027,6 +1058,7 @@ function wireBtn(id, fn) {
 // ── transitions (storybook circle wipe) ─────────────────────
 function goto(scene, wipe = true) {
   if (G.trans) return;
+  if (buyAsk) closeBuy(false);
   if (!wipe) { enterScene(scene); return; }
   G.trans = { t: 0, dur: 0.75, to: scene, swapped: false };
   audio.whoosh();
@@ -2730,6 +2762,17 @@ function shopAction(id, act) {
   const it = shopItem(id); if (!it || act === "none") return;
   const P = PERKS[id];
   audio.tap(); buzz(6);
+  if (act === "buy" || act === "up") { // polish-1203: ask before any coins leave the purse
+    const t = tierOf(save, id), cost = act === "buy" ? (P ? P.cost[0] : it.price) : P.cost[t];
+    if (save.coins < cost) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return; }
+    askBuy({ th: act === "up" ? `${it.th} · ขั้น ${t + 1}` : it.th, en: act === "up" ? `${it.en} · tier ${t + 1}` : it.en, price: cost, img: itemImg(it) }, () => shopApply(id, act));
+    return;
+  }
+  shopApply(id, act);
+}
+function shopApply(id, act) {
+  const it = shopItem(id); if (!it) return;
+  const P = PERKS[id];
   const pay = (n) => { if (save.coins < n) { toast("เหรียญยังไม่พอนะ", "Not enough coins", "warn"); audio.error(); return false; } save.coins -= n; track("coins_spent", { item: id, n, act }); return true; };
   const wear = () => { if (it.kind === "decor") save.decorEq = id; else save[it.kind] = id; };
   if (act === "buy") {
@@ -2879,6 +2922,10 @@ function lookTap(id, btn) {
   if (rp) { toast("ปลดล็อกได้เมื่อ " + rp.th + (rp.t === "stars3" ? ` (ตอนนี้ ${rp.have}/${rp.need})` : rp.t === "all" ? ` (ตอนนี้ ${rp.have}/${rp.need})` : ""), "Reward · " + rp.en, "warn"); audio.error(); if (btn) animIn(btn, "shake"); return; }
   track("purchase_tap", { id, price: it.price, kind: "look" });
   if (save.coins < it.price) { toast("เหรียญยังไม่พอ", "Not enough coins", "warn"); audio.error(); if (btn) animIn(btn, "shake"); return; }
+  askBuy({ th: it.th, en: it.en, price: it.price, img: IMG[tileKey(it)] ? imgURL(tileKey(it)) : "" }, () => lookBuy(id, it, slot)); // polish-1203: confirm first
+}
+function lookBuy(id, it, slot) {
+  if (save.coins < it.price || ownsLook(id)) return;
   save.coins -= it.price; save.owned[id] = true;
   track("coins_spent", { item: id, n: it.price, act: "look" });
   setCoins(true); audio.fanfare(true); buzz(12);
@@ -3410,6 +3457,7 @@ function wireUI() {
   // polish-1202: dress-up from the shop = the chef portrait in the loadout (#lo-chef)
   wireBtn("#cr-back", () => creatorBack());
   wireBtn("#btn-nm-ok", nameCardOk); wireBtn("#btn-nm-def", nameCardDefault);
+  wireBuyConfirm();
   $("#namecard").addEventListener("pointerdown", (e) => { if (e.target === $("#namecard")) closeNameCard(); });
   ["#nm-chef", "#nm-shop"].forEach((id) => $(id).addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") nameCardOk(); }));
   wireBtn("#al-back", () => goto(G.albumBack || "title"));
