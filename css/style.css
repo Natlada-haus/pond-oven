@@ -1203,3 +1203,8 @@ body.tut-on #i-th, body.tut-on #i-en { display: none !important; }
 .crti .pkp, .cn-pk { font-size: 12px; }
 .crti.locked:not(.rw) .pkp { bottom: auto; top: 2px; left: auto; right: 2px; } /* polish-1202: perk pill top-right so the face stays clear */
 .qb.prog { box-shadow: none !important; border: 0 !important; background: none !important; } /* polish-1202: progress is plain text, not a half-drawn pill */
+
+/* polish-1203: the dress-the-chef grid scrolls by touch on iOS Safari / WKWebView / Android: vertical pan only, momentum, contained overscroll;
+   its tiles are buttons that must not take the pan away (the grid's own touch-action is pan-y, so the tiles' is too) */
+#creator .cr-grid { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior-y: contain; pointer-events: auto; }
+#creator .cr-grid .crti { touch-action: pan-y; }

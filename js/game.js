@@ -3556,7 +3556,17 @@ function doShare() {
 
 // ── iOS: no scroll / zoom / double-tap / rubber band ───────
 function lockGestures() {
-  const ok = (t) => t && t.closest && t.closest("input[type=range], .scroll");
+  // polish-1203: a touch that starts inside anything that really scrolls vertically (marked .scroll, or overflow-y auto/scroll with more content than
+  // room) is never cancelled — the dress-the-chef item grid was missing the .scroll mark, so every touchmove on it was swallowed here.
+  const ok = (t) => {
+    if (!t || !t.closest) return false;
+    if (t.closest("input[type=range], .scroll")) return true;
+    for (let n = t; n && n !== document.body && n.nodeType === 1; n = n.parentElement) {
+      const oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 1) return true;
+    }
+    return false;
+  };
   document.addEventListener("touchmove", (e) => { if (!ok(e.target)) e.preventDefault(); }, { passive: false });
   document.addEventListener("gesturestart", (e) => e.preventDefault());
   document.addEventListener("dblclick", (e) => e.preventDefault());
